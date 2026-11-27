@@ -1,6 +1,6 @@
 {
-  "crawledAt": "2026-10-02T09:28:52.519Z",
-  "totalItems": 705,
+  "crawledAt": "2026-11-27T08:49:43.600Z",
+  "totalItems": 718,
   "items": [
     {
       "id": "C0003_250529184820",
@@ -143,6 +143,186 @@
         {
           "price": 540,
           "date": "2026-01-30T12:38:54.228Z"
+        }
+      ]
+    },
+    {
+      "id": "F0291_261008111000",
+      "name": "葛夫加里翁套裝",
+      "price": 540,
+      "imageUrl": "https://file.ffxiv.com.tw/store/shop/F0291_261008111000_261008111000778.jpg",
+      "detailUrl": "https://www.ffxiv.com.tw/web/store/product_detail.aspx?id=F0291_261008111000",
+      "promotion": false,
+      "mainCategoryId": "1",
+      "mainCategoryName": "外觀與造型",
+      "subCategoryId": "2",
+      "subCategoryName": "時尚美學",
+      "priceHistory": [
+        {
+          "price": 540,
+          "date": "2026-11-27T08:49:43.600Z"
+        }
+      ]
+    },
+    {
+      "id": "F0290_261007160131",
+      "name": "奧薇莉亞套裝",
+      "price": 540,
+      "imageUrl": "https://file.ffxiv.com.tw/store/shop/F0290_261007160131_261007160131685.jpg",
+      "detailUrl": "https://www.ffxiv.com.tw/web/store/product_detail.aspx?id=F0290_261007160131",
+      "promotion": false,
+      "mainCategoryId": "1",
+      "mainCategoryName": "外觀與造型",
+      "subCategoryId": "2",
+      "subCategoryName": "時尚美學",
+      "priceHistory": [
+        {
+          "price": 540,
+          "date": "2026-11-27T08:49:43.600Z"
+        }
+      ]
+    },
+    {
+      "id": "F0289_261007141045",
+      "name": "拉姆札套裝",
+      "price": 540,
+      "imageUrl": "https://file.ffxiv.com.tw/store/shop/F0289_261007141045_261007141045573.jpg",
+      "detailUrl": "https://www.ffxiv.com.tw/web/store/product_detail.aspx?id=F0289_261007141045",
+      "promotion": false,
+      "mainCategoryId": "1",
+      "mainCategoryName": "外觀與造型",
+      "subCategoryId": "2",
+      "subCategoryName": "時尚美學",
+      "priceHistory": [
+        {
+          "price": 540,
+          "date": "2026-11-27T08:49:43.600Z"
+        }
+      ]
+    },
+    {
+      "id": "F0285_260902145223",
+      "name": "皮帶套裝（七分褲）",
+      "price": 540,
+      "imageUrl": "https://file.ffxiv.com.tw/store/shop/F0285_260902145223_260902145223754.jpg",
+      "detailUrl": "https://www.ffxiv.com.tw/web/store/product_detail.aspx?id=F0285_260902145223",
+      "promotion": false,
+      "mainCategoryId": "1",
+      "mainCategoryName": "外觀與造型",
+      "subCategoryId": "2",
+      "subCategoryName": "時尚美學",
+      "priceHistory": [
+        {
+          "price": 540,
+          "date": "2026-11-27T08:49:43.600Z"
+        }
+      ]
+    },
+    {
+      "id": "F0284_260902140151",
+      "name": "皮帶套裝（軟甲褲）",
+      "price": 540,
+      "imageUrl": "https://file.ffxiv.com.tw/store/shop/F0284_260902140151_260902140151992.jpg",
+      "detailUrl": "https://www.ffxiv.com.tw/web/store/product_detail.aspx?id=F0284_260902140151",
+      "promotion": false,
+      "mainCategoryId": "1",
+      "mainCategoryName": "外觀與造型",
+      "subCategoryId": "2",
+      "subCategoryName": "時尚美學",
+      "priceHistory": [
+        {
+          "price": 540,
+          "date": "2026-11-27T08:49:43.600Z"
+        }
+      ]
+    },
+    {
+      "id": "F0283_260902134757",
+      "name": "皮帶貝雷帽與皮帶指套套裝",
+      "price": 180,
+      "imageUrl": "https://file.ffxiv.com.tw/store/shop/F0283_260902134757_260902134757713.jpg",
+      "detailUrl": "https://www.ffxiv.com.tw/web/store/product_detail.aspx?id=F0283_260902134757",
+      "promotion": false,
+      "mainCategoryId": "1",
+      "mainCategoryName": "外觀與造型",
+      "subCategoryId": "2",
+      "subCategoryName": "時尚美學",
+      "priceHistory": [
+        {
+          "price": 180,
+          "date": "2026-11-27T08:49:43.600Z"
+        }
+      ]
+    },
+    {
+      "id": "F0286_260902105723",
+      "name": "水晶都反叛者套裝",
+      "price": 360,
+      "imageUrl": "https://file.ffxiv.com.tw/store/shop/F0286_260902105723_260902105723735.jpg",
+      "detailUrl": "https://www.ffxiv.com.tw/web/store/product_detail.aspx?id=F0286_260902105723",
+      "promotion": false,
+      "mainCategoryId": "1",
+      "mainCategoryName": "外觀與造型",
+      "subCategoryId": "2",
+      "subCategoryName": "時尚美學",
+      "priceHistory": [
+        {
+          "price": 360,
+          "date": "2026-11-27T08:49:43.600Z"
+        }
+      ]
+    },
+    {
+      "id": "F0282_260901141619",
+      "name": "髮型樣式：阿澤瑪",
+      "price": 150,
+      "imageUrl": "https://file.ffxiv.com.tw/store/shop/F0282_260901141619_260901141619450.jpg",
+      "detailUrl": "https://www.ffxiv.com.tw/web/store/product_detail.aspx?id=F0282_260901141619",
+      "promotion": false,
+      "mainCategoryId": "1",
+      "mainCategoryName": "外觀與造型",
+      "subCategoryId": "2",
+      "subCategoryName": "時尚美學",
+      "priceHistory": [
+        {
+          "price": 150,
+          "date": "2026-11-27T08:49:43.600Z"
+        }
+      ]
+    },
+    {
+      "id": "F0281_260901135500",
+      "name": "阿澤瑪套裝",
+      "price": 540,
+      "imageUrl": "https://file.ffxiv.com.tw/store/shop/F0281_260901135500_260901135500828.jpg",
+      "detailUrl": "https://www.ffxiv.com.tw/web/store/product_detail.aspx?id=F0281_260901135500",
+      "promotion": false,
+      "mainCategoryId": "1",
+      "mainCategoryName": "外觀與造型",
+      "subCategoryId": "2",
+      "subCategoryName": "時尚美學",
+      "priceHistory": [
+        {
+          "price": 540,
+          "date": "2026-11-27T08:49:43.600Z"
+        }
+      ]
+    },
+    {
+      "id": "F0280_260901113111",
+      "name": "東方旅行藝人套裝",
+      "price": 540,
+      "imageUrl": "https://file.ffxiv.com.tw/store/shop/F0280_260901113111_260901113111777.jpg",
+      "detailUrl": "https://www.ffxiv.com.tw/web/store/product_detail.aspx?id=F0280_260901113111",
+      "promotion": false,
+      "mainCategoryId": "1",
+      "mainCategoryName": "外觀與造型",
+      "subCategoryId": "2",
+      "subCategoryName": "時尚美學",
+      "priceHistory": [
+        {
+          "price": 540,
+          "date": "2026-11-27T08:49:43.600Z"
         }
       ]
     },
@@ -3851,6 +4031,24 @@
         {
           "price": 750,
           "date": "2026-10-02T09:28:52.519Z"
+        }
+      ]
+    },
+    {
+      "id": "M0053_260907150826",
+      "name": "進擊的好腦袋",
+      "price": 720,
+      "imageUrl": "https://file.ffxiv.com.tw/store/shop/M0053_260907150826_260907150826974.jpg",
+      "detailUrl": "https://www.ffxiv.com.tw/web/store/product_detail.aspx?id=M0053_260907150826",
+      "promotion": false,
+      "mainCategoryId": "3",
+      "mainCategoryName": "移動與夥伴",
+      "subCategoryId": "1",
+      "subCategoryName": "坐騎",
+      "priceHistory": [
+        {
+          "price": 720,
+          "date": "2026-11-27T08:49:43.600Z"
         }
       ]
     },
@@ -8247,6 +8445,24 @@
       ]
     },
     {
+      "id": "H0178_261008112154",
+      "name": "EX迎向明日的路標海報",
+      "price": 150,
+      "imageUrl": "https://file.ffxiv.com.tw/store/shop/H0178_261008112154_261008112154365.jpg",
+      "detailUrl": "https://www.ffxiv.com.tw/web/store/product_detail.aspx?id=H0178_261008112154",
+      "promotion": false,
+      "mainCategoryId": "6",
+      "mainCategoryName": "住宅與裝飾",
+      "subCategoryId": "1",
+      "subCategoryName": "房屋裝潢",
+      "priceHistory": [
+        {
+          "price": 150,
+          "date": "2026-11-27T08:49:43.600Z"
+        }
+      ]
+    },
+    {
       "id": "H0171_260731140004",
       "name": "EX新生祭海報2023",
       "price": 150,
@@ -11339,6 +11555,24 @@
         {
           "price": 450,
           "date": "2026-01-30T12:38:54.228Z"
+        }
+      ]
+    },
+    {
+      "id": "O0034_261008113601",
+      "name": "管弦樂琴樂譜：FINAL FANTASY TACTICS - The Ivalice Chronicles套裝",
+      "price": 450,
+      "imageUrl": "https://file.ffxiv.com.tw/store/shop/O0034_261008113601_261008113601433.jpg",
+      "detailUrl": "https://www.ffxiv.com.tw/web/store/product_detail.aspx?id=O0034_261008113601",
+      "promotion": false,
+      "mainCategoryId": "6",
+      "mainCategoryName": "住宅與裝飾",
+      "subCategoryId": "2",
+      "subCategoryName": "管弦樂譜",
+      "priceHistory": [
+        {
+          "price": 450,
+          "date": "2026-11-27T08:49:43.600Z"
         }
       ]
     },
