@@ -6,14 +6,18 @@ import { usePurchased } from "@/hooks/usePurchased";
 import { useWishlist } from "@/hooks/useWishlist";
 import { init as initProfileStore } from "@/lib/profileStore";
 import { useSync } from "@/hooks/useSync";
+import { getSaleSummary } from "@/lib/catalogStats";
 import { hasPriceDropped } from "@/lib/priceUtils";
 import Header from "@/components/Header";
 import SearchBar from "@/components/SearchBar";
+import Switch from "@/components/Switch";
+import SaleBanner from "@/components/SaleBanner";
 import CategoryFilter from "@/components/CategoryFilter";
 import ItemGrid from "@/components/ItemGrid";
 
 const allItems = getAllItems();
 const mainCategories = getMainCategories();
+const saleSummary = getSaleSummary(allItems);
 
 export default function Home() {
   const [search, setSearch] = useState("");
@@ -80,41 +84,30 @@ export default function Home() {
         wishlistTotalCost={wishlistTotalCost}
         syncStatus={syncStatus}
       />
-      <main className="max-w-7xl mx-auto px-4 py-4 space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="flex-1">
-            <SearchBar value={search} onChange={setSearch} />
-          </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer whitespace-nowrap">
-              <input
-                type="checkbox"
-                checked={hidePurchased}
-                onChange={(e) => setHidePurchased(e.target.checked)}
-                className="rounded border-gray-600 bg-gray-800 text-emerald-500 focus:ring-emerald-500"
-              />
-              隱藏已購買
-            </label>
-            <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer whitespace-nowrap">
-              <input
-                type="checkbox"
-                checked={showWishlistOnly}
-                onChange={(e) => setShowWishlistOnly(e.target.checked)}
-                className="rounded border-gray-600 bg-gray-800 text-rose-500 focus:ring-rose-500"
-              />
-              只顯示願望清單
-            </label>
-            <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer whitespace-nowrap">
-              <input
-                type="checkbox"
-                checked={showPriceDropOnly}
-                onChange={(e) => setShowPriceDropOnly(e.target.checked)}
-                className="rounded border-gray-600 bg-gray-800 text-green-500 focus:ring-green-500"
-              />
-              價格下降
-            </label>
-          </div>
+      <main className="shell flex flex-col gap-[18px] pt-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <SearchBar value={search} onChange={setSearch} />
+          <Switch
+            label="隱藏已購買"
+            checked={hidePurchased}
+            onChange={setHidePurchased}
+            tone="parchment"
+          />
+          <Switch
+            label="只看願望清單"
+            checked={showWishlistOnly}
+            onChange={setShowWishlistOnly}
+            tone="gold"
+          />
         </div>
+
+        {saleSummary && (
+          <SaleBanner
+            summary={saleSummary}
+            active={showPriceDropOnly}
+            onToggle={() => setShowPriceDropOnly((on) => !on)}
+          />
+        )}
 
         <CategoryFilter
           mainCategories={mainCategories}
