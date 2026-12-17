@@ -135,7 +135,11 @@ async function fetchPage(
     async ({ url, body }: { url: string; body: string }) => {
       const resp = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          // The store API returns an empty body unless the request looks like jQuery's XHR.
+          "X-Requested-With": "XMLHttpRequest",
+        },
         body,
       });
       return resp.json();
