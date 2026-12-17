@@ -1,10 +1,9 @@
 import { chromium, type Page } from "playwright";
-import { parse } from "node-html-parser";
 import { writeFileSync, mkdirSync, existsSync, readFileSync } from "fs";
 import { join } from "path";
-import type { StoreItem, CrawlResult, PriceEntry } from "../src/types";
+import type { CrawlResult } from "../src/types";
+import { BASE_URL, mergeCrawl, parseItemsFromHtml, type CrawledItem, type OldStoreItem } from "./catalog";
 
-const BASE_URL = "https://www.ffxiv.com.tw";
 const AJAX_URL = `${BASE_URL}/web/Ajax/ajax_store.aspx`;
 
 // Category structure from the store navigation
@@ -84,40 +83,6 @@ interface AjaxResponse {
   msg: string;
 }
 
-type ParsedItem = Omit<StoreItem, "mainCategoryId" | "mainCategoryName" | "subCategoryId" | "subCategoryName" | "priceHistory">;
-type CrawledItem = Omit<StoreItem, "priceHistory">;
-
-function parseItemsFromHtml(html: string): ParsedItem[] {
-  const root = parse(html);
-  const items: ParsedItem[] = [];
-
-  for (const itemDiv of root.querySelectorAll(".item")) {
-    const anchor = itemDiv.querySelector("a");
-    if (!anchor) continue;
-
-    const href = anchor.getAttribute("href") || "";
-    const idMatch = href.match(/id=([^&]+)/);
-    if (!idMatch) continue;
-
-    const id = idMatch[1];
-    const img = itemDiv.querySelector("img");
-    const imageUrl = img?.getAttribute("src") || "";
-    const name = itemDiv.querySelector(".name h3")?.text?.trim() || "";
-    const priceText = itemDiv.querySelector(".price span")?.text?.trim() || "0";
-    const price = parseInt(priceText.replace(/,/g, ""), 10) || 0;
-    const promotionText = itemDiv.querySelector(".promotion .red")?.text?.trim() || "";
-    const promotion = promotionText.length > 0;
-
-    const detailUrl = href.startsWith("http")
-      ? href
-      : `${BASE_URL}/web/store/${href}`;
-
-    items.push({ id, name, price, imageUrl, detailUrl, promotion });
-  }
-
-  return items;
-}
-
 async function fetchPage(
   page: Page,
   params: { pkind: string; pMainID?: string; pSubID?: string; pPage: number }
@@ -152,20 +117,6 @@ async function fetchPage(
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-interface OldStoreItem {
-  id: string;
-  name: string;
-  price: number;
-  imageUrl: string;
-  detailUrl: string;
-  mainCategoryId: string;
-  mainCategoryName: string;
-  subCategoryId: string;
-  subCategoryName: string;
-  promotion: boolean;
-  priceHistory?: PriceEntry[];
 }
 
 function loadExistingItems(filePath: string): Map<string, OldStoreItem> {
@@ -333,50 +284,20 @@ async function main() {
 
   // Merge price history
   const crawledAt = new Date().toISOString();
-  const mergedItems: StoreItem[] = [];
+  const { items: mergedItems, preserved, relisted, warnings } = mergeCrawl(
+    [...allItems.values()],
+    existingItems,
+    crawledAt
+  );
 
-  for (const item of allItems.values()) {
-    const existing = existingItems.get(item.id);
-    let priceHistory: PriceEntry[];
-
-    if (existing && existing.priceHistory && existing.priceHistory.length > 0) {
-      // Item exists with history
-      if (existing.priceHistory[0].price !== item.price) {
-        // Price changed — prepend new entry
-        priceHistory = [{ price: item.price, date: crawledAt }, ...existing.priceHistory];
-      } else {
-        // Price unchanged — keep existing history
-        priceHistory = existing.priceHistory;
-      }
-    } else {
-      // New item or migration from old format
-      priceHistory = [{ price: item.price, date: crawledAt }];
-    }
-
-    // Preserve original name — never silently overwrite an existing mapping
-    const name = existing?.name ? existing.name : item.name;
-    mergedItems.push({ ...item, name, priceHistory });
+  for (const r of relisted) {
+    console.log(`   🔗 Re-listed under a new ID: ${r.name} (${r.listingId} → ${r.itemId})`);
   }
-
-  // Re-add items that were removed from the store
-  const mergedIds = new Set(mergedItems.map((i) => i.id));
-  for (const [id, existing] of existingItems) {
-    if (!mergedIds.has(id)) {
-      console.log(`   🔒 Preserving removed item: ${existing.name} (${id})`);
-      mergedItems.push({
-        id: existing.id,
-        name: existing.name,
-        price: existing.price,
-        imageUrl: existing.imageUrl,
-        detailUrl: existing.detailUrl,
-        mainCategoryId: existing.mainCategoryId,
-        mainCategoryName: existing.mainCategoryName,
-        subCategoryId: existing.subCategoryId,
-        subCategoryName: existing.subCategoryName,
-        promotion: existing.promotion,
-        priceHistory: existing.priceHistory ?? [{ price: existing.price, date: crawledAt }],
-      });
-    }
+  for (const warning of warnings) {
+    console.log(`   ⚠️  ${warning}`);
+  }
+  for (const existing of preserved) {
+    console.log(`   🔒 Preserving removed item: ${existing.name} (${existing.id})`);
   }
 
   const result: CrawlResult = {
