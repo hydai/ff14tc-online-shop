@@ -62,6 +62,12 @@
     background-size: 100% 100%, 270px 200px, 270px 200px, 270px 200px, 270px 200px, 270px 200px;
     background-repeat: no-repeat, repeat, repeat, repeat, repeat, repeat;
   }
+  /* Keyboard focus and paging must not leave content under the sticky header. */
+  @variant desk {
+    html {
+      scroll-padding-top: 6.5rem;
+    }
+  }
   :focus-visible {
     outline: 3px solid var(--color-aether);
     outline-offset: 2px;
