@@ -1,7 +1,8 @@
 "use client";
 
 import type { StoreItem } from "@/types";
-import { getPreviousPrice, getPriceChangePercent, hasPriceDropped, hasPriceIncreased } from "@/lib/priceUtils";
+import { getPreviousPrice, getPriceBadgeLabel, hasPriceChanged, hasPriceDropped } from "@/lib/priceUtils";
+import { CheckIcon, CrystalIcon, HeartIcon } from "./icons";
 
 interface ItemCardProps {
   item: StoreItem;
@@ -11,99 +12,109 @@ interface ItemCardProps {
   onToggleWishlist: () => void;
 }
 
+// The square inside a card button while the button is off.
+const SQUARE_OFF = "border-parchment/30 bg-night/72 text-parchment";
+
 export default function ItemCard({ item, purchased, isWishlisted, onToggle, onToggleWishlist }: ItemCardProps) {
-  const borderClass = purchased
-    ? "border-emerald-500"
-    : isWishlisted
-      ? "border-rose-400"
-      : "border-gray-700 hover:border-gray-500";
-
-  const previousPrice = getPreviousPrice(item);
-  const changePercent = getPriceChangePercent(item);
   const dropped = hasPriceDropped(item);
-  const increased = hasPriceIncreased(item);
+  const badgeLabel = getPriceBadgeLabel(item);
+  const previousPrice = hasPriceChanged(item) ? getPreviousPrice(item) : null;
+  const price = item.price.toLocaleString("en-US");
 
-  const badgeTitle = previousPrice !== null
-    ? `原價 ${previousPrice.toLocaleString()} 水晶, 現價 ${item.price.toLocaleString()} 水晶`
-    : undefined;
+  // Purchased wins: a purchased item's price is dim even when it dropped.
+  const priceColour = purchased ? "text-dim" : dropped ? "text-aether-light" : "text-parchment";
 
   return (
-    <div
-      className={`group relative rounded-lg border-2 transition-all overflow-hidden ${borderClass} ${
-        purchased ? "opacity-60" : ""
+    <article
+      className={`group relative flex flex-col rounded bg-panel ring-1 ring-gold/16 transition-[translate,rotate,background-color] duration-[180ms] hover:bg-panel-hover motion-safe:hover:-translate-y-1 motion-safe:hover:-rotate-[0.5deg] ${
+        isWishlisted ? "outline-2 outline-gold" : ""
       }`}
     >
-      {/* Price change badge */}
-      {changePercent !== null && (dropped || increased) && (
-        <div
-          className={`absolute top-2 left-2 z-10 rounded-full px-2 py-0.5 text-xs font-semibold ${
-            dropped
-              ? "bg-green-500/90 text-white"
-              : "bg-orange-500/90 text-white"
-          }`}
-          title={badgeTitle}
-        >
-          {dropped ? `↓ ${Math.abs(changePercent)}%` : `↑ +${changePercent}%`}
-        </div>
-      )}
-
-      {/* Action buttons */}
-      <div className="absolute top-2 right-2 z-10 flex flex-col gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-        <button
-          onClick={(e) => { e.stopPropagation(); onToggleWishlist(); }}
-          className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
-            isWishlisted
-              ? "bg-rose-500 text-white"
-              : "bg-gray-800/80 text-gray-400 hover:text-rose-400"
-          }`}
-          aria-label={isWishlisted ? "移除願望清單" : "加入願望清單"}
-        >
-          <svg className="h-4 w-4" fill={isWishlisted ? "currentColor" : "none"} stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-          </svg>
-        </button>
-        <button
-          onClick={(e) => { e.stopPropagation(); onToggle(); }}
-          className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
-            purchased
-              ? "bg-emerald-500 text-white"
-              : "bg-gray-800/80 text-gray-400 hover:text-emerald-400"
-          }`}
-          aria-label={purchased ? "取消已購買" : "標記已購買"}
-        >
-          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
-        </button>
-      </div>
-
-      <div className="aspect-square bg-gray-800">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={item.imageUrl}
-          alt={item.name}
-          className="h-full w-full object-cover"
-          loading="lazy"
-        />
-      </div>
-      <div className="p-2">
-        <h3 className="text-sm font-medium text-white line-clamp-2 leading-tight">
-          {item.name}
-        </h3>
-        <div className="mt-1 flex items-center gap-1.5">
-          {previousPrice !== null && (
-            <span className="text-xs text-gray-500 line-through">
-              {previousPrice.toLocaleString()}
+      {/* The badge and the buttons are placed on this wrapper, so the image box can clip the image and the purchased band while the badge hangs below it. */}
+      <div className="relative">
+        <div className="relative aspect-[4/3] overflow-hidden rounded-t bg-night-deep">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={item.imageUrl}
+            alt={item.name}
+            loading="lazy"
+            className={`size-full object-cover transition-[scale] duration-[400ms] motion-safe:group-hover:scale-[1.06] ${
+              purchased ? "grayscale-90 brightness-50" : ""
+            }`}
+          />
+          {purchased && (
+            <span className="absolute -inset-x-[10%] top-[46%] flex -rotate-8 items-center justify-center gap-2 bg-parchment py-1.5 text-sm font-black tracking-[0.3em] text-night shadow-band">
+              <CheckIcon className="size-3.5" strokeWidth={3.2} />
+              已購買
             </span>
           )}
-          <span className={`text-sm font-semibold ${dropped ? "text-green-400" : "text-amber-400"}`}>
-            {item.price.toLocaleString()} 水晶
-          </span>
         </div>
-        <span className="mt-0.5 block text-xs text-gray-500">
-          {item.subCategoryName}
-        </span>
+        {badgeLabel && previousPrice !== null && (
+          <span
+            title={`原價 ${previousPrice.toLocaleString("en-US")} 水晶, 現價 ${price} 水晶`}
+            className={`absolute -bottom-3 left-2.5 -skew-x-12 px-2.5 py-px font-display text-xl leading-[1.15] font-black shadow-badge ${
+              dropped ? "bg-aether text-aether-ink" : "bg-tag text-parchment"
+            }`}
+          >
+            {badgeLabel}
+          </span>
+        )}
+        {/* Each label names what a press does next, so the buttons carry no aria-pressed. */}
+        <div className="absolute top-0.5 right-0.5 flex">
+          <button
+            type="button"
+            onClick={onToggleWishlist}
+            aria-label={isWishlisted ? `移出願望清單：${item.name}` : `加入願望清單：${item.name}`}
+            className="group/btn grid size-11 cursor-pointer place-items-center"
+          >
+            <span
+              className={`grid size-[34px] place-items-center rounded-md border-2 group-hover/btn:border-gold ${
+                isWishlisted ? "border-gold bg-gold text-gold-ink" : SQUARE_OFF
+              }`}
+            >
+              <HeartIcon filled={isWishlisted} className="size-4" />
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={purchased ? `取消已購買：${item.name}` : `標記已購買：${item.name}`}
+            className="group/btn grid size-11 cursor-pointer place-items-center"
+          >
+            <span
+              className={`grid size-[34px] place-items-center rounded-md border-2 group-hover/btn:border-gold ${
+                purchased ? "border-parchment bg-parchment text-night" : SQUARE_OFF
+              }`}
+            >
+              <CheckIcon className="size-4" />
+            </span>
+          </button>
+        </div>
       </div>
-    </div>
+      <div className="flex flex-1 flex-col gap-2 px-3 pt-[22px] pb-3">
+        {/* `normal`, as in the design mockup: Tailwind's 1.5 makes the tag, and so every card, half a pixel taller. */}
+        <span className="-skew-x-12 self-start bg-tag px-2 py-0.5 text-[11px] leading-[normal] font-black tracking-[0.06em] text-silver">
+          <span className="inline-block skew-x-12">{item.subCategoryName}</span>
+        </span>
+        <h3
+          className={`line-clamp-2 min-h-[2.8em] text-[15px] leading-[1.4] font-black wrap-anywhere ${
+            purchased ? "text-dim" : "text-parchment"
+          }`}
+        >
+          {item.name}
+        </h3>
+        <div className="mt-auto flex items-center gap-2">
+          <CrystalIcon variant="price" />
+          <span className={`font-display text-[28px] leading-none font-black ${priceColour}`}>{price}</span>
+          <span className="sr-only">水晶</span>
+          {previousPrice !== null && (
+            <>
+              <span className="sr-only">原價</span>
+              <s className="font-display text-[17px] font-bold text-dim">{previousPrice.toLocaleString("en-US")}</s>
+            </>
+          )}
+        </div>
+      </div>
+    </article>
   );
 }
