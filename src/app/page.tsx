@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { getAllItems, getMainCategories, getSubCategories } from "@/lib/items";
 import { usePurchased } from "@/hooks/usePurchased";
 import { useWishlist } from "@/hooks/useWishlist";
@@ -44,6 +44,19 @@ export default function Home() {
   const handleMainChange = (id: string) => {
     setSelectedMain(id);
     setSelectedSub("");
+  };
+
+  const countLineRef = useRef<HTMLParagraphElement>(null);
+
+  const resetFilters = () => {
+    setSearch("");
+    setSelectedMain("");
+    setSelectedSub("");
+    setHidePurchased(false);
+    setShowWishlistOnly(false);
+    setShowPriceDropOnly(false);
+    // The pressed button is about to unmount; the count line states the result. Not the search box: on phones that opens the keyboard.
+    countLineRef.current?.focus();
   };
 
   const wishlistTotalCost = useMemo(() => {
@@ -121,7 +134,7 @@ export default function Home() {
         />
 
         {/* `normal`, as in the design mockup: Tailwind's 1.5 makes the line 27.5px tall, which puts the grid on a half pixel. */}
-        <p className="flex items-baseline gap-2 text-[13px] leading-[normal] font-bold text-mist">
+        <p ref={countLineRef} tabIndex={-1} className="flex items-baseline gap-2 text-[13px] leading-[normal] font-bold text-mist">
           <span>顯示</span>
           <span className="font-display text-[26px] leading-none font-black text-parchment">
             {filtered.length.toLocaleString("en-US")}
@@ -135,6 +148,7 @@ export default function Home() {
           isWishlisted={isWishlisted}
           onToggle={togglePurchased}
           onToggleWishlist={toggleWishlist}
+          onReset={resetFilters}
         />
       </main>
 
