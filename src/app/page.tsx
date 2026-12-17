@@ -6,7 +6,7 @@ import { usePurchased } from "@/hooks/usePurchased";
 import { useWishlist } from "@/hooks/useWishlist";
 import { init as initProfileStore } from "@/lib/profileStore";
 import { useSync } from "@/hooks/useSync";
-import { getSaleSummary } from "@/lib/catalogStats";
+import { getCategoryCounts, getSaleSummary } from "@/lib/catalogStats";
 import { hasPriceDropped } from "@/lib/priceUtils";
 import Header from "@/components/Header";
 import SearchBar from "@/components/SearchBar";
@@ -18,6 +18,7 @@ import ItemGrid from "@/components/ItemGrid";
 const allItems = getAllItems();
 const mainCategories = getMainCategories();
 const saleSummary = getSaleSummary(allItems);
+const categoryCounts = getCategoryCounts(allItems);
 
 export default function Home() {
   const [search, setSearch] = useState("");
@@ -114,12 +115,18 @@ export default function Home() {
           subCategories={subCategories}
           selectedMain={selectedMain}
           selectedSub={selectedSub}
+          counts={categoryCounts}
           onMainChange={handleMainChange}
           onSubChange={setSelectedSub}
         />
 
-        <p className="text-sm text-gray-400">
-          顯示 {filtered.length} / {allItems.length} 件商品
+        {/* `normal`, as in the design mockup: Tailwind's 1.5 makes the line 27.5px tall, which puts the grid on a half pixel. */}
+        <p className="flex items-baseline gap-2 text-[13px] leading-[normal] font-bold text-mist">
+          <span>顯示</span>
+          <span className="font-display text-[26px] leading-none font-black text-parchment">
+            {filtered.length.toLocaleString("en-US")}
+          </span>
+          <span>/ {allItems.length.toLocaleString("en-US")} 件商品</span>
         </p>
 
         <ItemGrid
