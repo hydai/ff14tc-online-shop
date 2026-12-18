@@ -37,8 +37,8 @@ export default function ItemGrid({ items, isPurchased, isWishlisted, onToggle, o
           item={item}
           purchased={isPurchased(item.id)}
           isWishlisted={isWishlisted(item.id)}
-          onToggle={() => onToggle(item.id)}
-          onToggleWishlist={() => onToggleWishlist(item.id)}
+          onToggle={onToggle}
+          onToggleWishlist={onToggleWishlist}
         />
       ))}
     </div>
