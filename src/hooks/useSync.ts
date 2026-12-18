@@ -71,16 +71,21 @@ export function useSync() {
     };
   }, [push]);
 
-  // Pull on mount + window focus
+  // Pull on mount + window focus. The first pull starts from a timer, not
+  // the effect body: pull() sets "syncing" straight away, and a setState in
+  // the effect body would re-render before the browser paints.
   useEffect(() => {
-    pull();
+    const initialPull = setTimeout(pull, 0);
 
     function handleFocus() {
       pull();
     }
 
     window.addEventListener("focus", handleFocus);
-    return () => window.removeEventListener("focus", handleFocus);
+    return () => {
+      clearTimeout(initialPull);
+      window.removeEventListener("focus", handleFocus);
+    };
   }, [pull]);
 
   return { syncStatus: status, pull, push };
