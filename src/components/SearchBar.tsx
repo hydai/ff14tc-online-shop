@@ -11,7 +11,7 @@ export default function SearchBar({ value, onChange }: SearchBarProps) {
   return (
     <label className="flex h-[52px] flex-[1_1_320px] items-center gap-3 border-2 border-gold/22 bg-panel px-4 hover:border-gold">
       <SearchIcon className="size-[18px] text-gold" />
-      {/* px-0.5 is the 2px side padding Chrome gives a bare input, as in the design mockup. It also keeps the focus ring off the first glyph. */}
+      {/* px-0.5 puts back the 2px side padding Chrome gives a bare input and Tailwind's reset strips. It also doubles the room between the focus ring and the first glyph, from 2px to 4px. */}
       <input
         type="text"
         aria-label="搜尋商品名稱"

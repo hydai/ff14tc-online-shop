@@ -92,7 +92,7 @@ export default function ItemCard({ item, purchased, isWishlisted, onToggle, onTo
         </div>
       </div>
       <div className="flex flex-1 flex-col gap-2 px-3 pt-[22px] pb-3">
-        {/* `normal`, as in the design mockup: Tailwind's 1.5 makes the tag, and so every card, half a pixel taller. */}
+        {/* `normal` rather than Tailwind's 1.5, which makes the tag, and so every card, half a pixel taller. */}
         <span className="-skew-x-12 self-start bg-tag px-2 py-0.5 text-[11px] leading-[normal] font-black tracking-[0.06em] text-silver">
           <span className="inline-block skew-x-12">{item.subCategoryName}</span>
         </span>
