@@ -151,7 +151,8 @@ export default function ProfileManager() {
           if (e.key === "Tab" && e.shiftKey && open) setOpen(false);
         }}
         aria-expanded={open}
-        aria-controls="profile-panel"
+        // The panel is only rendered while open, and aria-controls must point at an element that exists.
+        aria-controls={open ? "profile-panel" : undefined}
         className="flex h-11 cursor-pointer items-center gap-2.5 border-2 border-gold/22 bg-panel pr-3 pl-1 text-sm font-bold text-parchment hover:border-gold"
       >
         {/* Hidden from screen readers: it only repeats the first character of the name beside it. */}
