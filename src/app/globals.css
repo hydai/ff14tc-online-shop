@@ -68,6 +68,13 @@
     html {
       scroll-padding-top: 6.5rem;
     }
+    /* The header's own controls sit above the padded edge, so focusing one would scroll the page to "reveal" it.
+       While one has focus, the padding moves to the bottom, which keeps the PageDown step. The profile panel's controls
+       sit below the edge and keep the top padding. */
+    html:has(header :focus:not(#profile-panel *)) {
+      scroll-padding-top: 0;
+      scroll-padding-bottom: 6.5rem;
+    }
   }
   :focus-visible {
     outline: 3px solid var(--color-aether);

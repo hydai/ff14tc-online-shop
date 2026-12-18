@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { flushSync } from "react-dom";
 import { useProfiles } from "@/hooks/useProfiles";
-import { getAvatarLetter } from "@/lib/headerDisplay";
+import { getAvatarLetter, getDisplayName } from "@/lib/headerDisplay";
 import { addImportedProfile } from "@/lib/profileStore";
 import { getProfile as fetchRemoteProfile } from "@/lib/syncApi";
 import { ChevronIcon, PencilIcon, PersonIcon, TrashIcon } from "./icons";
@@ -28,6 +29,7 @@ export default function ProfileManager() {
   const [importError, setImportError] = useState("");
   const [jsonImportMsg, setJsonImportMsg] = useState("");
   const panelRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -49,6 +51,12 @@ export default function ProfileManager() {
       inputRef.current.focus();
     }
   }, [creating]);
+
+  // The panel unmounts before focus moves: moving focus first would blur the rename input, and its blur saves the rename that Escape cancels.
+  function closeAndFocusToggle() {
+    flushSync(() => setOpen(false));
+    toggleRef.current?.focus();
+  }
 
   function handleCreate() {
     const trimmed = newName.trim();
@@ -115,19 +123,36 @@ export default function ProfileManager() {
     e.target.value = "";
   }
 
-  // An imported profile can have an empty name; it then shows the person icon too.
+  // An imported profile can have a blank name: it shows as 未命名角色, with the person icon for an avatar.
   const avatarLetter = activeProfile ? getAvatarLetter(activeProfile.name) : "";
 
   return (
     // Below 640px the wrapper isn't positioned, so the panel hangs from the header at full width.
     // From 640px the panel is right-aligned under the button; ml-auto pushes the button to the right
     // end of its row when it wraps alone, so the panel can't run off the left edge.
-    <div className="sm:relative sm:ml-auto" ref={panelRef}>
+    <div
+      className="sm:relative sm:ml-auto"
+      ref={panelRef}
+      onKeyDown={(e) => {
+        // Not while an IME is composing: Escape cancels the composition there.
+        if (e.key === "Escape" && open && !e.nativeEvent.isComposing) closeAndFocusToggle();
+      }}
+      // Focus moving to anything outside the toggle and the panel closes the panel. With no relatedTarget, focus went nowhere: the window lost focus (as to the file chooser 匯入 JSON opens), a click landed on blank space, or the focused control was removed or disabled. None of those closes it; the mousedown listener above handles clicks outside.
+      onBlur={(e) => {
+        if (open && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
       <button
+        ref={toggleRef}
         type="button"
         onClick={() => setOpen(!open)}
+        // Shift+Tab from the toggle takes focus out of the page, which gives the blur above no relatedTarget.
+        onKeyDown={(e) => {
+          if (e.key === "Tab" && e.shiftKey && open) setOpen(false);
+        }}
         aria-expanded={open}
-        aria-controls="profile-panel"
+        // The panel is only rendered while open, and aria-controls must point at an element that exists.
+        aria-controls={open ? "profile-panel" : undefined}
         className="flex h-11 cursor-pointer items-center gap-2.5 border-2 border-gold/22 bg-panel pr-3 pl-1 text-sm font-bold text-parchment hover:border-gold"
       >
         {/* Hidden from screen readers: it only repeats the first character of the name beside it. */}
@@ -137,7 +162,7 @@ export default function ProfileManager() {
         >
           {avatarLetter || <PersonIcon className="size-4" />}
         </span>
-        <span className="max-w-[120px] truncate">{activeProfile?.name ?? "未選擇角色"}</span>
+        <span className="max-w-[120px] truncate">{activeProfile ? getDisplayName(activeProfile.name) : "未選擇角色"}</span>
         <ChevronIcon className={`size-3 text-gold ${open ? "rotate-180" : ""}`} />
       </button>
 
@@ -154,6 +179,7 @@ export default function ProfileManager() {
               <div className="flex flex-col gap-1">
                 {profiles.map((p) => {
                   const active = p.id === activeProfile?.id;
+                  const displayName = getDisplayName(p.name);
                   return (
                     <div
                       key={p.id}
@@ -183,7 +209,7 @@ export default function ProfileManager() {
                             aria-hidden="true"
                             className={`size-2 shrink-0 rounded-full ${active ? "bg-gold" : "bg-dim"}`}
                           />
-                          <span className="truncate">{p.name}</span>
+                          <span className="truncate">{displayName}</span>
                         </button>
                       )}
                       <button
@@ -192,7 +218,7 @@ export default function ProfileManager() {
                           setEditingId(p.id);
                           setEditName(p.name);
                         }}
-                        aria-label={`重新命名：${p.name}`}
+                        aria-label={`重新命名：${displayName}`}
                         title="重新命名"
                         className="grid size-11 shrink-0 cursor-pointer place-items-center text-mist"
                       >
@@ -202,11 +228,11 @@ export default function ProfileManager() {
                         <button
                           type="button"
                           onClick={() => {
-                            if (confirm(`確定要刪除「${p.name}」嗎？`)) {
+                            if (confirm(`確定要刪除「${displayName}」嗎？`)) {
                               deleteProfile(p.id);
                             }
                           }}
-                          aria-label={`刪除：${p.name}`}
+                          aria-label={`刪除：${displayName}`}
                           title="刪除"
                           className="grid size-11 shrink-0 cursor-pointer place-items-center text-mist hover:text-danger"
                         >
