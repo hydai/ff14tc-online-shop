@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @theme {
+  --color-*: initial; /* drops Tailwind's stock palette, so only the tokens below exist */
   --breakpoint-desk: 79rem; /* 1264px: from here up the header always fits on one row (89px), so it can be sticky */
 
   --color-night: #0b1121;
