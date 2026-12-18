@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { flushSync } from "react-dom";
 import { useProfiles } from "@/hooks/useProfiles";
 import { getAvatarLetter } from "@/lib/headerDisplay";
 import { addImportedProfile } from "@/lib/profileStore";
@@ -28,6 +29,7 @@ export default function ProfileManager() {
   const [importError, setImportError] = useState("");
   const [jsonImportMsg, setJsonImportMsg] = useState("");
   const panelRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -49,6 +51,12 @@ export default function ProfileManager() {
       inputRef.current.focus();
     }
   }, [creating]);
+
+  // The panel unmounts before focus moves: moving focus first would blur the rename input, and its blur saves the rename that Escape cancels.
+  function closeAndFocusToggle() {
+    flushSync(() => setOpen(false));
+    toggleRef.current?.focus();
+  }
 
   function handleCreate() {
     const trimmed = newName.trim();
@@ -122,10 +130,26 @@ export default function ProfileManager() {
     // Below 640px the wrapper isn't positioned, so the panel hangs from the header at full width.
     // From 640px the panel is right-aligned under the button; ml-auto pushes the button to the right
     // end of its row when it wraps alone, so the panel can't run off the left edge.
-    <div className="sm:relative sm:ml-auto" ref={panelRef}>
+    <div
+      className="sm:relative sm:ml-auto"
+      ref={panelRef}
+      onKeyDown={(e) => {
+        // Not while an IME is composing: Escape cancels the composition there.
+        if (e.key === "Escape" && open && !e.nativeEvent.isComposing) closeAndFocusToggle();
+      }}
+      // Focus moving to anything outside the toggle and the panel closes the panel. With no relatedTarget, focus went nowhere: the window lost focus (as to the file chooser 匯入 JSON opens), a click landed on blank space, or the focused control was removed or disabled. None of those closes it; the mousedown listener above handles clicks outside.
+      onBlur={(e) => {
+        if (open && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
       <button
+        ref={toggleRef}
         type="button"
         onClick={() => setOpen(!open)}
+        // Shift+Tab from the toggle takes focus out of the page, which gives the blur above no relatedTarget.
+        onKeyDown={(e) => {
+          if (e.key === "Tab" && e.shiftKey && open) setOpen(false);
+        }}
         aria-expanded={open}
         aria-controls="profile-panel"
         className="flex h-11 cursor-pointer items-center gap-2.5 border-2 border-gold/22 bg-panel pr-3 pl-1 text-sm font-bold text-parchment hover:border-gold"
