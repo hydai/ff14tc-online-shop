@@ -51,6 +51,9 @@
 }
 
 @layer base {
+  html {
+    color-scheme: dark; /* the page is dark only, so native scrollbars and controls must be too */
+  }
   body {
     /* A faint aether glow at the top, then five tiled star layers. */
     background-color: #0B1121;
