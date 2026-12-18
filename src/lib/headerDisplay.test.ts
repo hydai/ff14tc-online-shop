@@ -21,6 +21,12 @@ test("getAvatarLetter takes the first character of the trimmed name", () => {
   assert.equal(getAvatarLetter(""), "");
 });
 
+test("getAvatarLetter is empty for a name of only whitespace, so the avatar keeps its person icon", () => {
+  assert.equal(getAvatarLetter("   "), "");
+  assert.equal(getAvatarLetter("\u3000"), "");
+  assert.equal(getAvatarLetter("\t\n"), "");
+});
+
 test("getDisplayName falls back to 未命名角色 for a blank name", () => {
   assert.equal(getDisplayName("米娜・星語"), "米娜・星語");
   assert.equal(getDisplayName(""), "未命名角色");
