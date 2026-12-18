@@ -133,7 +133,7 @@ export default function Home() {
           onSubChange={setSelectedSub}
         />
 
-        {/* `normal`, as in the design mockup: Tailwind's 1.5 makes the line 27.5px tall, which puts the grid on a half pixel. */}
+        {/* `normal` rather than Tailwind's 1.5, which makes the line 27.5px tall and puts the grid on a half pixel. */}
         <p ref={countLineRef} tabIndex={-1} className="flex items-baseline gap-2 text-[13px] leading-[normal] font-bold text-mist">
           <span>顯示</span>
           <span className="font-display text-[26px] leading-none font-black text-parchment">

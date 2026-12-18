@@ -4,6 +4,7 @@
 @theme {
   --color-*: initial; /* drops Tailwind's stock palette, so only the tokens below exist */
   --breakpoint-desk: 79rem; /* 1264px: from here up the header always fits on one row (89px), so it can be sticky */
+  --default-transition-timing-function: ease; /* the card's hover lift and image zoom use plain ease, not Tailwind's cubic-bezier(0.4, 0, 0.2, 1) */
 
   --color-night: #0b1121;
   --color-night-deep: #080d1a;
@@ -51,6 +52,9 @@
 }
 
 @layer base {
+  html {
+    color-scheme: dark; /* the page is dark only, so native scrollbars and controls must be too */
+  }
   body {
     /* A faint aether glow at the top, then five tiled star layers. */
     background-color: #0B1121;
