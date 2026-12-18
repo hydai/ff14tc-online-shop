@@ -2,7 +2,7 @@
 
 import type { StoreItem } from "@/types";
 import { getPreviousPrice, getPriceBadgeLabel, hasPriceChanged, hasPriceDropped } from "@/lib/priceUtils";
-import { CheckIcon, CrystalIcon, HeartIcon } from "./icons";
+import { CheckIcon, CrystalIcon, ExternalLinkIcon, HeartIcon } from "./icons";
 
 interface ItemCardProps {
   item: StoreItem;
@@ -20,6 +20,9 @@ export default function ItemCard({ item, purchased, isWishlisted, onToggle, onTo
   const badgeLabel = getPriceBadgeLabel(item);
   const previousPrice = hasPriceChanged(item) ? getPreviousPrice(item) : null;
   const price = item.price.toLocaleString("en-US");
+  // The link shows only an icon, so its title names it for screen readers and is its tooltip.
+  // With an aria-label as well, Chromium would read the same text again as the description.
+  const storeLabel = `前往官網購買：${item.name}（另開分頁）`;
 
   // Purchased wins: a purchased item's price is dim even when it dropped.
   const priceColour = purchased ? "text-dim" : dropped ? "text-aether-light" : "text-parchment";
@@ -103,15 +106,31 @@ export default function ItemCard({ item, purchased, isWishlisted, onToggle, onTo
         >
           {item.name}
         </h3>
-        <div className="mt-auto flex items-center gap-2">
-          <CrystalIcon variant="price" />
-          <span className={`font-display text-[28px] leading-none font-black ${priceColour}`}>{price}</span>
-          <span className="sr-only">水晶</span>
-          {previousPrice !== null && (
-            <>
-              <span className="sr-only">原價</span>
-              <s className="font-display text-[17px] font-bold text-dim">{previousPrice.toLocaleString("en-US")}</s>
-            </>
+        <div className="mt-auto flex items-center justify-between gap-2">
+          {/* On the narrowest cards (150px) the two widest sale prices leave no room for the link, so there the struck price wraps under the price. */}
+          <div className="flex flex-wrap items-center gap-x-2">
+            <CrystalIcon variant="price" />
+            <span className={`font-display text-[28px] leading-none font-black ${priceColour}`}>{price}</span>
+            <span className="sr-only">水晶</span>
+            {previousPrice !== null && (
+              <>
+                <span className="sr-only">原價</span>
+                <s className="font-display text-[17px] font-bold text-dim">{previousPrice.toLocaleString("en-US")}</s>
+              </>
+            )}
+          </div>
+          {/* The crawler keeps detailUrl on the listing that is live now, so a sale opens the sale page.
+              The padding makes a 44px target around the 20px icon, and the negative margins keep it out of the layout. */}
+          {item.detailUrl && (
+            <a
+              href={item.detailUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={storeLabel}
+              className={`-m-3 grid shrink-0 p-3 hover:text-gold ${purchased ? "text-dim" : "text-parchment"}`}
+            >
+              <ExternalLinkIcon className="size-5" />
+            </a>
           )}
         </div>
       </div>
