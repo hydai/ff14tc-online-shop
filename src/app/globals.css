@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not "../../docs"; /* prose that never renders: its example classes would otherwise end up in the stylesheet */
 
 @theme {
   --color-*: initial; /* drops Tailwind's stock palette, so only the tokens below exist */
