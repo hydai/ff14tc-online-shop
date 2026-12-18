@@ -2,8 +2,18 @@
 
 import { useState, useRef, useEffect } from "react";
 import { useProfiles } from "@/hooks/useProfiles";
+import { getAvatarLetter } from "@/lib/headerDisplay";
 import { addImportedProfile } from "@/lib/profileStore";
 import { getProfile as fetchRemoteProfile } from "@/lib/syncApi";
+import { ChevronIcon, PencilIcon, PersonIcon, TrashIcon } from "./icons";
+
+const SECTION_LABEL = "text-xs font-bold tracking-[0.2em] text-mist";
+const INPUT =
+  "h-11 min-w-0 flex-1 border-2 border-gold/22 bg-night px-3 text-sm text-parchment hover:border-gold focus:border-gold";
+const PRIMARY_BUTTON =
+  "h-11 shrink-0 -skew-x-12 cursor-pointer bg-gold px-4 text-sm font-black text-gold-ink disabled:cursor-not-allowed disabled:bg-parchment/14 disabled:text-dim";
+const SECONDARY_BUTTON =
+  "h-11 cursor-pointer border-2 border-gold/22 bg-panel px-4 text-sm font-bold text-parchment hover:border-gold";
 
 export default function ProfileManager() {
   const { profiles, activeProfile, createProfile, switchProfile, deleteProfile, renameProfile } = useProfiles();
@@ -105,105 +115,118 @@ export default function ProfileManager() {
     e.target.value = "";
   }
 
+  // An imported profile can have an empty name; it then shows the person icon too.
+  const avatarLetter = activeProfile ? getAvatarLetter(activeProfile.name) : "";
+
   return (
-    <div className="relative" ref={panelRef}>
+    // Below 640px the wrapper isn't positioned, so the panel hangs from the header at full width.
+    // From 640px the panel is right-aligned under the button; ml-auto pushes the button to the right
+    // end of its row when it wraps alone, so the panel can't run off the left edge.
+    <div className="sm:relative sm:ml-auto" ref={panelRef}>
       <button
+        type="button"
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-gray-800 hover:bg-gray-700 text-sm text-gray-200 transition-colors border border-gray-700"
+        aria-expanded={open}
+        aria-controls="profile-panel"
+        className="flex h-11 cursor-pointer items-center gap-2.5 border-2 border-gold/22 bg-panel pr-3 pl-1 text-sm font-bold text-parchment hover:border-gold"
       >
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-        </svg>
-        <span className="truncate max-w-[120px]">
-          {activeProfile?.name ?? "未選擇角色"}
+        {/* Hidden from screen readers: it only repeats the first character of the name beside it. */}
+        <span
+          aria-hidden="true"
+          className="grid size-8 place-items-center bg-gold text-[15px] font-black text-gold-ink"
+        >
+          {avatarLetter || <PersonIcon className="size-4" />}
         </span>
-        <svg className={`w-3 h-3 transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-        </svg>
+        <span className="max-w-[120px] truncate">{activeProfile?.name ?? "未選擇角色"}</span>
+        <ChevronIcon className={`size-3 text-gold ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open && (
-        <div className="fixed inset-x-3 top-14 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-1 sm:w-72 max-h-[80vh] overflow-y-auto bg-gray-900 border border-gray-700 rounded-lg shadow-xl z-50 p-3 space-y-3">
+        // scroll-py-3.5: when Tab scrolls the panel, the focused control stops 14px from the edge, so its focus ring isn't cut off.
+        <div
+          id="profile-panel"
+          className="absolute top-full z-50 mt-2 inset-x-[clamp(16px,3vw,40px)] sm:inset-x-auto sm:right-0 sm:w-80 flex max-h-[80vh] flex-col gap-3.5 overflow-y-auto scroll-py-3.5 border-2 border-gold/22 bg-panel p-3.5 shadow-panel"
+        >
           {/* Profile list */}
           {profiles.length > 0 && (
-            <div className="space-y-1">
-              <p className="text-xs text-gray-500 uppercase tracking-wider">角色列表</p>
-              {profiles.map((p) => (
-                <div
-                  key={p.id}
-                  className={`flex items-center gap-2 px-2 py-1.5 rounded-md transition-colors ${
-                    p.id === activeProfile?.id
-                      ? "bg-blue-900/40 border border-blue-700/50"
-                      : "hover:bg-gray-800"
-                  }`}
-                >
-                  {editingId === p.id ? (
-                    <input
-                      className="flex-1 bg-gray-800 text-sm text-white rounded px-1.5 py-0.5 border border-gray-600 outline-none focus:border-blue-500"
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") handleRename(p.id);
-                        if (e.key === "Escape") setEditingId(null);
-                      }}
-                      onBlur={() => handleRename(p.id)}
-                      autoFocus
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => switchProfile(p.id)}
-                      aria-current={p.id === activeProfile?.id ? "true" : undefined}
-                      className="flex flex-1 min-w-0 items-center gap-2 text-left cursor-pointer"
+            <div className="flex flex-col gap-2">
+              <p className={SECTION_LABEL}>角色列表</p>
+              <div className="flex flex-col gap-1">
+                {profiles.map((p) => {
+                  const active = p.id === activeProfile?.id;
+                  return (
+                    <div
+                      key={p.id}
+                      className={`flex items-center px-2 ${active ? "bg-gold/14" : "hover:bg-panel-hover"}`}
                     >
-                      <span
-                        className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                          p.id === activeProfile?.id ? "bg-blue-400" : "bg-gray-600"
-                        }`}
-                      />
-                      <span className="flex-1 text-sm text-gray-200 truncate">{p.name}</span>
-                    </button>
-                  )}
-                  <div className="flex gap-1 flex-shrink-0">
-                    <button
-                      onClick={() => {
-                        setEditingId(p.id);
-                        setEditName(p.name);
-                      }}
-                      className="text-gray-500 hover:text-gray-300 p-0.5 cursor-pointer"
-                      title="重新命名"
-                    >
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                      </svg>
-                    </button>
-                    {profiles.length > 1 && (
+                      {editingId === p.id ? (
+                        <input
+                          aria-label="新的角色名稱"
+                          className={INPUT}
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") handleRename(p.id);
+                            if (e.key === "Escape") setEditingId(null);
+                          }}
+                          onBlur={() => handleRename(p.id)}
+                          autoFocus
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => switchProfile(p.id)}
+                          aria-current={active ? "true" : undefined}
+                          className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-sm"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`size-2 shrink-0 rounded-full ${active ? "bg-gold" : "bg-dim"}`}
+                          />
+                          <span className="truncate">{p.name}</span>
+                        </button>
+                      )}
                       <button
+                        type="button"
                         onClick={() => {
-                          if (confirm(`確定要刪除「${p.name}」嗎？`)) {
-                            deleteProfile(p.id);
-                          }
+                          setEditingId(p.id);
+                          setEditName(p.name);
                         }}
-                        className="text-gray-500 hover:text-red-400 p-0.5 cursor-pointer"
-                        title="刪除"
+                        aria-label={`重新命名：${p.name}`}
+                        title="重新命名"
+                        className="grid size-11 shrink-0 cursor-pointer place-items-center text-mist"
                       >
-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
+                        <PencilIcon className="size-4" />
                       </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+                      {profiles.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (confirm(`確定要刪除「${p.name}」嗎？`)) {
+                              deleteProfile(p.id);
+                            }
+                          }}
+                          aria-label={`刪除：${p.name}`}
+                          title="刪除"
+                          className="grid size-11 shrink-0 cursor-pointer place-items-center text-mist hover:text-danger"
+                        >
+                          <TrashIcon className="size-4" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
           {/* Create profile */}
           {creating ? (
-            <div className="flex gap-2">
+            <div className="flex gap-3">
               <input
                 ref={inputRef}
-                className="flex-1 bg-gray-800 text-sm text-white rounded-md px-2 py-1.5 border border-gray-600 outline-none focus:border-blue-500"
+                aria-label="角色名稱"
+                className={INPUT}
                 placeholder="角色名稱"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
@@ -212,17 +235,15 @@ export default function ProfileManager() {
                   if (e.key === "Escape") setCreating(false);
                 }}
               />
-              <button
-                onClick={handleCreate}
-                className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-sm rounded-md"
-              >
-                新增
+              <button type="button" onClick={handleCreate} className={PRIMARY_BUTTON}>
+                <span className="inline-block skew-x-12">新增</span>
               </button>
             </div>
           ) : (
             <button
+              type="button"
               onClick={() => setCreating(true)}
-              className="w-full text-sm text-blue-400 hover:text-blue-300 py-1.5 border border-dashed border-gray-700 rounded-md hover:border-gray-600 transition-colors"
+              className={`${SECONDARY_BUTTON} w-full border-dashed`}
             >
               + 新增角色
             </button>
@@ -230,16 +251,14 @@ export default function ProfileManager() {
 
           {/* Share code */}
           {activeProfile && (
-            <div className="pt-2 border-t border-gray-800 space-y-2">
-              <p className="text-xs text-gray-500 uppercase tracking-wider">分享碼</p>
-              <div className="flex gap-2 items-center">
-                <code className="flex-1 bg-gray-800 text-sm text-amber-300 px-2 py-1.5 rounded-md font-mono tracking-wider">
+            <div className="flex flex-col gap-2">
+              <p className={SECTION_LABEL}>分享碼</p>
+              <div className="flex items-center gap-2">
+                {/* 24px lines plus the 10px padding make it 44px, as tall as the copy button. */}
+                <code className="min-w-0 flex-1 bg-night p-2.5 font-mono text-[15px] leading-6 tracking-[0.12em] text-gold-light">
                   {activeProfile.id}
                 </code>
-                <button
-                  onClick={handleCopyCode}
-                  className="px-2 py-1.5 bg-gray-800 hover:bg-gray-700 text-sm text-gray-300 rounded-md border border-gray-700"
-                >
+                <button type="button" onClick={handleCopyCode} className={SECONDARY_BUTTON}>
                   {copied ? "已複製" : "複製"}
                 </button>
               </div>
@@ -247,16 +266,19 @@ export default function ProfileManager() {
           )}
 
           {/* Import share code */}
-          <div className="space-y-2">
-            <p className="text-xs text-gray-500 uppercase tracking-wider">匯入碼</p>
-            <div className="flex gap-2">
+          <div className="flex flex-col gap-2">
+            <p className={SECTION_LABEL}>匯入碼</p>
+            <div className="flex gap-3">
+              {/* Geist Mono has no Chinese glyphs, so the placeholder stays in the sans face. */}
               <input
-                className="flex-1 bg-gray-800 text-sm text-white rounded-md px-2 py-1.5 border border-gray-600 outline-none focus:border-blue-500 font-mono"
+                aria-label="分享碼"
+                className={`${INPUT} font-mono placeholder:font-sans`}
                 placeholder="貼上分享碼"
                 value={importCode}
                 onChange={(e) => setImportCode(e.target.value)}
               />
               <button
+                type="button"
                 onClick={async () => {
                   const code = importCode.trim();
                   if (code.length !== 8) return;
@@ -277,37 +299,34 @@ export default function ProfileManager() {
                   }
                 }}
                 disabled={importCode.trim().length !== 8 || importLoading}
-                className="px-2 py-1.5 bg-emerald-700 hover:bg-emerald-600 disabled:bg-gray-700 disabled:text-gray-500 text-white text-sm rounded-md transition-colors"
+                className={PRIMARY_BUTTON}
               >
-                {importLoading ? "匯入中..." : "匯入"}
+                <span className="inline-block skew-x-12">{importLoading ? "匯入中…" : "匯入"}</span>
               </button>
             </div>
             {importError && (
-              <p className="text-xs text-red-400">{importError}</p>
+              <p className="text-xs text-danger">{importError}</p>
             )}
           </div>
 
           {/* Export/Import JSON */}
           {activeProfile && (
-            <div className="pt-2 border-t border-gray-800 space-y-1">
+            <div className="flex flex-col gap-2">
               <div className="flex gap-2">
-                <button
-                  onClick={handleExportJson}
-                  className="flex-1 text-xs text-gray-400 hover:text-gray-200 py-1.5 bg-gray-800 hover:bg-gray-700 rounded-md transition-colors"
-                >
+                <button type="button" onClick={handleExportJson} className={`${SECONDARY_BUTTON} flex-1`}>
                   匯出 JSON
                 </button>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex-1 text-xs text-gray-400 hover:text-gray-200 py-1.5 bg-gray-800 hover:bg-gray-700 rounded-md transition-colors cursor-pointer"
+                  className={`${SECONDARY_BUTTON} flex-1`}
                 >
                   匯入 JSON
                 </button>
                 <input ref={fileInputRef} type="file" accept=".json" onChange={handleImportJson} className="hidden" />
               </div>
               {jsonImportMsg && (
-                <p className={`text-xs ${jsonImportMsg === "匯入成功" ? "text-green-400" : "text-red-400"}`}>
+                <p className={`text-xs ${jsonImportMsg === "匯入成功" ? "text-aether-text" : "text-danger"}`}>
                   {jsonImportMsg}
                 </p>
               )}
