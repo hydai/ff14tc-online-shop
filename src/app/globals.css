@@ -1,6 +1,80 @@
 @import "tailwindcss";
 
+@theme {
+  --color-*: initial; /* drops Tailwind's stock palette, so only the tokens below exist */
+  --breakpoint-desk: 79rem; /* 1264px: from here up the header always fits on one row (89px), so it can be sticky */
+
+  --color-night: #0b1121;
+  --color-night-deep: #080d1a;
+  --color-panel: #111a30;
+  --color-panel-hover: #16213b;
+  --color-tag: #1c2742;
+  --color-shadow-ink: #04070f;
+  --color-parchment: #ece6d6;
+  --color-silver: #c5cbd8;
+  --color-mist: #a3abbf;
+  --color-dim: #8a93a8;
+  --color-gold: #d8b56d;
+  --color-gold-light: #f3dfa8;
+  --color-gold-ink: #1b1406;
+  --color-aether: #7cd4f0;
+  --color-aether-light: #9fe6ff;
+  --color-aether-text: #9fddf2;
+  --color-aether-ink: #06202b;
+  --color-danger: #f08a7e;
+
+  --shadow-offset: 4px 4px 0 var(--color-aether);
+  --shadow-badge: 3px 3px 0 var(--color-shadow-ink);
+  --shadow-band: 0 4px 0 rgb(0 0 0 / 0.45);
+  --shadow-panel: 0 18px 40px -12px rgb(0 0 0 / 0.8);
+}
+
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-noto);
+  --font-display: var(--font-big-shoulders), var(--font-noto);
+  --font-display--font-variation-settings: "opsz" 72;
   --font-mono: var(--font-geist-mono);
+}
+
+@utility shell {
+  margin-inline: auto;
+  max-width: 1360px;
+  padding-inline: clamp(16px, 3vw, 40px);
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@layer base {
+  body {
+    /* A faint aether glow at the top, then five tiled star layers. */
+    background-color: #0B1121;
+    background-image:
+      radial-gradient(ellipse 70% 520px at 50% -120px, rgba(124,212,240,.11), rgba(124,212,240,0) 70%),
+      radial-gradient(1px 1px at 24px 36px, rgba(236,230,214,.4), transparent),
+      radial-gradient(1px 1px at 132px 92px, rgba(124,212,240,.34), transparent),
+      radial-gradient(1.5px 1.5px at 210px 18px, rgba(216,181,109,.32), transparent),
+      radial-gradient(1px 1px at 76px 168px, rgba(236,230,214,.24), transparent),
+      radial-gradient(1px 1px at 248px 140px, rgba(124,212,240,.24), transparent);
+    background-size: 100% 100%, 270px 200px, 270px 200px, 270px 200px, 270px 200px, 270px 200px;
+    background-repeat: no-repeat, repeat, repeat, repeat, repeat, repeat;
+  }
+  /* Keyboard focus and paging must not leave content under the sticky header. */
+  @variant desk {
+    html {
+      scroll-padding-top: 6.5rem;
+    }
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-aether);
+    outline-offset: 2px;
+  }
+  ::placeholder {
+    color: var(--color-dim);
+    opacity: 1;
+  }
 }

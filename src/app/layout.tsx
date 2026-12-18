@@ -1,15 +1,32 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Big_Shoulders, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+const notoSansTC = localFont({
+  src: "./fonts/noto-sans-tc.woff2",
+  weight: "500 900",
+  style: "normal",
+  variable: "--font-noto",
+  display: "swap",
+  fallback: ["PingFang TC", "Microsoft JhengHei", "sans-serif"],
+  adjustFontFallback: false,
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const bigShoulders = Big_Shoulders({
   subsets: ["latin"],
+  weight: "variable",
+  axes: ["opsz"],
+  variable: "--font-big-shoulders",
+  display: "swap",
+  fallback: [],
+});
+
+// Only the profile panel's share code uses it, so don't load it with the page.
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-geist-mono",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -23,10 +40,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-TW" className="dark">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-gray-950 text-white min-h-screen`}
-      >
+    <html
+      lang="zh-TW"
+      className={`dark ${notoSansTC.variable} ${bigShoulders.variable} ${geistMono.variable}`}
+    >
+      <body className="min-h-screen font-sans font-medium text-parchment">
         {children}
       </body>
     </html>

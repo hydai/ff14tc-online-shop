@@ -1,19 +1,24 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { getAllItems, getMainCategories, getSubCategories } from "@/lib/items";
 import { usePurchased } from "@/hooks/usePurchased";
 import { useWishlist } from "@/hooks/useWishlist";
 import { init as initProfileStore } from "@/lib/profileStore";
 import { useSync } from "@/hooks/useSync";
+import { getCategoryCounts, getSaleSummary } from "@/lib/catalogStats";
 import { hasPriceDropped } from "@/lib/priceUtils";
 import Header from "@/components/Header";
 import SearchBar from "@/components/SearchBar";
+import Switch from "@/components/Switch";
+import SaleBanner from "@/components/SaleBanner";
 import CategoryFilter from "@/components/CategoryFilter";
 import ItemGrid from "@/components/ItemGrid";
 
 const allItems = getAllItems();
 const mainCategories = getMainCategories();
+const saleSummary = getSaleSummary(allItems);
+const categoryCounts = getCategoryCounts(allItems);
 
 export default function Home() {
   const [search, setSearch] = useState("");
@@ -39,6 +44,19 @@ export default function Home() {
   const handleMainChange = (id: string) => {
     setSelectedMain(id);
     setSelectedSub("");
+  };
+
+  const countLineRef = useRef<HTMLParagraphElement>(null);
+
+  const resetFilters = () => {
+    setSearch("");
+    setSelectedMain("");
+    setSelectedSub("");
+    setHidePurchased(false);
+    setShowWishlistOnly(false);
+    setShowPriceDropOnly(false);
+    // The pressed button is about to unmount; the count line states the result. Not the search box: on phones that opens the keyboard.
+    countLineRef.current?.focus();
   };
 
   const wishlistTotalCost = useMemo(() => {
@@ -80,53 +98,48 @@ export default function Home() {
         wishlistTotalCost={wishlistTotalCost}
         syncStatus={syncStatus}
       />
-      <main className="max-w-7xl mx-auto px-4 py-4 space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="flex-1">
-            <SearchBar value={search} onChange={setSearch} />
-          </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer whitespace-nowrap">
-              <input
-                type="checkbox"
-                checked={hidePurchased}
-                onChange={(e) => setHidePurchased(e.target.checked)}
-                className="rounded border-gray-600 bg-gray-800 text-emerald-500 focus:ring-emerald-500"
-              />
-              隱藏已購買
-            </label>
-            <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer whitespace-nowrap">
-              <input
-                type="checkbox"
-                checked={showWishlistOnly}
-                onChange={(e) => setShowWishlistOnly(e.target.checked)}
-                className="rounded border-gray-600 bg-gray-800 text-rose-500 focus:ring-rose-500"
-              />
-              只顯示願望清單
-            </label>
-            <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer whitespace-nowrap">
-              <input
-                type="checkbox"
-                checked={showPriceDropOnly}
-                onChange={(e) => setShowPriceDropOnly(e.target.checked)}
-                className="rounded border-gray-600 bg-gray-800 text-green-500 focus:ring-green-500"
-              />
-              價格下降
-            </label>
-          </div>
+      <main className="shell flex flex-col gap-[18px] pt-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <SearchBar value={search} onChange={setSearch} />
+          <Switch
+            label="隱藏已購買"
+            checked={hidePurchased}
+            onChange={setHidePurchased}
+            tone="parchment"
+          />
+          <Switch
+            label="只看願望清單"
+            checked={showWishlistOnly}
+            onChange={setShowWishlistOnly}
+            tone="gold"
+          />
         </div>
+
+        {saleSummary && (
+          <SaleBanner
+            summary={saleSummary}
+            active={showPriceDropOnly}
+            onToggle={() => setShowPriceDropOnly((on) => !on)}
+          />
+        )}
 
         <CategoryFilter
           mainCategories={mainCategories}
           subCategories={subCategories}
           selectedMain={selectedMain}
           selectedSub={selectedSub}
+          counts={categoryCounts}
           onMainChange={handleMainChange}
           onSubChange={setSelectedSub}
         />
 
-        <p className="text-sm text-gray-400">
-          顯示 {filtered.length} / {allItems.length} 件商品
+        {/* `normal`, as in the design mockup: Tailwind's 1.5 makes the line 27.5px tall, which puts the grid on a half pixel. */}
+        <p ref={countLineRef} tabIndex={-1} className="flex items-baseline gap-2 text-[13px] leading-[normal] font-bold text-mist">
+          <span>顯示</span>
+          <span className="font-display text-[26px] leading-none font-black text-parchment">
+            {filtered.length.toLocaleString("en-US")}
+          </span>
+          <span>/ {allItems.length.toLocaleString("en-US")} 件商品</span>
         </p>
 
         <ItemGrid
@@ -135,22 +148,28 @@ export default function Home() {
           isWishlisted={isWishlisted}
           onToggle={togglePurchased}
           onToggleWishlist={toggleWishlist}
+          onReset={resetFilters}
         />
       </main>
 
-      <footer className="max-w-7xl mx-auto px-4 py-6 mt-8 border-t border-gray-800 text-xs text-gray-500 space-y-1">
-        <p>FINAL FANTASY XIV &copy; SQUARE ENIX</p>
+      <footer className="shell pt-14 pb-11 text-xs leading-[1.8] text-dim">
+        <div aria-hidden="true" className="mb-[18px] flex gap-1.5">
+          <span className="h-2 w-12 -skew-x-20 bg-gold" />
+          <span className="h-2 w-[22px] -skew-x-20 bg-aether" />
+          <span className="h-2 w-2.5 -skew-x-20 bg-parchment" />
+        </div>
+        <p>FINAL FANTASY XIV © SQUARE ENIX</p>
         <p>Published by USERJOY Technology Co., Ltd. Jointly Published by NADA HOLDINGS.</p>
-        <p>
+        <p className="max-w-[900px]">
           FINAL FANTASY is a registered trademark of Square Enix Holdings Co., Ltd.
           All FINAL FANTASY XIV content and materials are trademarks and copyrights of Square Enix or its licensors.
           This site is not affiliated with or endorsed by Square Enix, USERJOY Technology, or NADA HOLDINGS.
         </p>
-        <p className="pt-1">
+        <p className="pt-1.5">
           Source code licensed under{" "}
           <a
             href="https://github.com/hydai/ff14tc-online-shop/blob/master/LICENSE"
-            className="text-gray-400 hover:text-gray-300 underline"
+            className="text-gold underline hover:text-gold-light"
             target="_blank"
             rel="noopener noreferrer"
           >
