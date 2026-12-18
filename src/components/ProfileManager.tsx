@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { flushSync } from "react-dom";
 import { useProfiles } from "@/hooks/useProfiles";
-import { getAvatarLetter } from "@/lib/headerDisplay";
+import { getAvatarLetter, getDisplayName } from "@/lib/headerDisplay";
 import { addImportedProfile } from "@/lib/profileStore";
 import { getProfile as fetchRemoteProfile } from "@/lib/syncApi";
 import { ChevronIcon, PencilIcon, PersonIcon, TrashIcon } from "./icons";
@@ -123,7 +123,7 @@ export default function ProfileManager() {
     e.target.value = "";
   }
 
-  // An imported profile can have an empty name; it then shows the person icon too.
+  // An imported profile can have a blank name: it shows as 未命名角色, with the person icon for an avatar.
   const avatarLetter = activeProfile ? getAvatarLetter(activeProfile.name) : "";
 
   return (
@@ -161,7 +161,7 @@ export default function ProfileManager() {
         >
           {avatarLetter || <PersonIcon className="size-4" />}
         </span>
-        <span className="max-w-[120px] truncate">{activeProfile?.name ?? "未選擇角色"}</span>
+        <span className="max-w-[120px] truncate">{activeProfile ? getDisplayName(activeProfile.name) : "未選擇角色"}</span>
         <ChevronIcon className={`size-3 text-gold ${open ? "rotate-180" : ""}`} />
       </button>
 
@@ -178,6 +178,7 @@ export default function ProfileManager() {
               <div className="flex flex-col gap-1">
                 {profiles.map((p) => {
                   const active = p.id === activeProfile?.id;
+                  const displayName = getDisplayName(p.name);
                   return (
                     <div
                       key={p.id}
@@ -207,7 +208,7 @@ export default function ProfileManager() {
                             aria-hidden="true"
                             className={`size-2 shrink-0 rounded-full ${active ? "bg-gold" : "bg-dim"}`}
                           />
-                          <span className="truncate">{p.name}</span>
+                          <span className="truncate">{displayName}</span>
                         </button>
                       )}
                       <button
@@ -216,7 +217,7 @@ export default function ProfileManager() {
                           setEditingId(p.id);
                           setEditName(p.name);
                         }}
-                        aria-label={`重新命名：${p.name}`}
+                        aria-label={`重新命名：${displayName}`}
                         title="重新命名"
                         className="grid size-11 shrink-0 cursor-pointer place-items-center text-mist"
                       >
@@ -226,11 +227,11 @@ export default function ProfileManager() {
                         <button
                           type="button"
                           onClick={() => {
-                            if (confirm(`確定要刪除「${p.name}」嗎？`)) {
+                            if (confirm(`確定要刪除「${displayName}」嗎？`)) {
                               deleteProfile(p.id);
                             }
                           }}
-                          aria-label={`刪除：${p.name}`}
+                          aria-label={`刪除：${displayName}`}
                           title="刪除"
                           className="grid size-11 shrink-0 cursor-pointer place-items-center text-mist hover:text-danger"
                         >
