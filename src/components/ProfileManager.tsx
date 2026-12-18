@@ -19,6 +19,7 @@ export default function ProfileManager() {
   const [jsonImportMsg, setJsonImportMsg] = useState("");
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Close panel on outside click
   useEffect(() => {
@@ -130,18 +131,12 @@ export default function ProfileManager() {
               {profiles.map((p) => (
                 <div
                   key={p.id}
-                  className={`flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-colors ${
+                  className={`flex items-center gap-2 px-2 py-1.5 rounded-md transition-colors ${
                     p.id === activeProfile?.id
                       ? "bg-blue-900/40 border border-blue-700/50"
                       : "hover:bg-gray-800"
                   }`}
-                  onClick={() => switchProfile(p.id)}
                 >
-                  <div
-                    className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                      p.id === activeProfile?.id ? "bg-blue-400" : "bg-gray-600"
-                    }`}
-                  />
                   {editingId === p.id ? (
                     <input
                       className="flex-1 bg-gray-800 text-sm text-white rounded px-1.5 py-0.5 border border-gray-600 outline-none focus:border-blue-500"
@@ -152,20 +147,30 @@ export default function ProfileManager() {
                         if (e.key === "Escape") setEditingId(null);
                       }}
                       onBlur={() => handleRename(p.id)}
-                      onClick={(e) => e.stopPropagation()}
                       autoFocus
                     />
                   ) : (
-                    <span className="flex-1 text-sm text-gray-200 truncate">{p.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => switchProfile(p.id)}
+                      aria-current={p.id === activeProfile?.id ? "true" : undefined}
+                      className="flex flex-1 min-w-0 items-center gap-2 text-left cursor-pointer"
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                          p.id === activeProfile?.id ? "bg-blue-400" : "bg-gray-600"
+                        }`}
+                      />
+                      <span className="flex-1 text-sm text-gray-200 truncate">{p.name}</span>
+                    </button>
                   )}
                   <div className="flex gap-1 flex-shrink-0">
                     <button
-                      onClick={(e) => {
-                        e.stopPropagation();
+                      onClick={() => {
                         setEditingId(p.id);
                         setEditName(p.name);
                       }}
-                      className="text-gray-500 hover:text-gray-300 p-0.5"
+                      className="text-gray-500 hover:text-gray-300 p-0.5 cursor-pointer"
                       title="重新命名"
                     >
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -174,13 +179,12 @@ export default function ProfileManager() {
                     </button>
                     {profiles.length > 1 && (
                       <button
-                        onClick={(e) => {
-                          e.stopPropagation();
+                        onClick={() => {
                           if (confirm(`確定要刪除「${p.name}」嗎？`)) {
                             deleteProfile(p.id);
                           }
                         }}
-                        className="text-gray-500 hover:text-red-400 p-0.5"
+                        className="text-gray-500 hover:text-red-400 p-0.5 cursor-pointer"
                         title="刪除"
                       >
                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -293,10 +297,14 @@ export default function ProfileManager() {
                 >
                   匯出 JSON
                 </button>
-                <label className="flex-1 text-xs text-gray-400 hover:text-gray-200 py-1.5 bg-gray-800 hover:bg-gray-700 rounded-md transition-colors text-center cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex-1 text-xs text-gray-400 hover:text-gray-200 py-1.5 bg-gray-800 hover:bg-gray-700 rounded-md transition-colors cursor-pointer"
+                >
                   匯入 JSON
-                  <input type="file" accept=".json" onChange={handleImportJson} className="hidden" />
-                </label>
+                </button>
+                <input ref={fileInputRef} type="file" accept=".json" onChange={handleImportJson} className="hidden" />
               </div>
               {jsonImportMsg && (
                 <p className={`text-xs ${jsonImportMsg === "匯入成功" ? "text-green-400" : "text-red-400"}`}>
