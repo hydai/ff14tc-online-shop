@@ -36,18 +36,29 @@ async function download(url: string): Promise<Buffer> {
   }
 }
 
+// What the loader reaches for. Every option has the real value as its default; a test passes its own, so that it needs
+// neither the network nor the real font, whose checksum no test data can have.
+export interface SourceFontOptions {
+  cachePath?: string;
+  download?: (url: string) => Promise<Buffer>;
+  expectedSha256?: string;
+}
+
 // The pinned source font: from the cache when its checksum matches, otherwise downloaded and checked.
-async function loadSourceFont(): Promise<Buffer> {
-  const cachePath = join(ROOT, CACHE_FILE);
+export async function loadSourceFont({
+  cachePath = join(ROOT, CACHE_FILE),
+  download: fetchFont = download,
+  expectedSha256 = SOURCE_SHA256,
+}: SourceFontOptions = {}): Promise<Buffer> {
   if (existsSync(cachePath)) {
     const cached = readFileSync(cachePath);
-    if (sha256(cached) === SOURCE_SHA256) return cached;
+    if (sha256(cached) === expectedSha256) return cached;
   }
 
-  const downloaded = await download(SOURCE_URL);
+  const downloaded = await fetchFont(SOURCE_URL);
   const actual = sha256(downloaded);
-  if (actual !== SOURCE_SHA256) {
-    throw new Error(`Noto Sans TC from ${SOURCE_URL} has SHA-256 ${actual}, expected ${SOURCE_SHA256}`);
+  if (actual !== expectedSha256) {
+    throw new Error(`Noto Sans TC from ${SOURCE_URL} has SHA-256 ${actual}, expected ${expectedSha256}`);
   }
   mkdirSync(dirname(cachePath), { recursive: true });
   writeFileSync(cachePath, downloaded);
@@ -94,7 +105,10 @@ async function main() {
   console.log(`noto-sans-tc.woff2: ${chars.length} characters, ${missing.length} missing, ${Math.round(subset.length / 1024)} KB`);
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+// Only when run as a script: a test imports loadSourceFont and must not start a build.
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(err instanceof Error ? err.message : err);
+    process.exit(1);
+  });
+}
