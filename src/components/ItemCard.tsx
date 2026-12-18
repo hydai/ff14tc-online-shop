@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import type { StoreItem } from "@/types";
 import { getPreviousPrice, getPriceBadgeLabel, hasPriceChanged, hasPriceDropped } from "@/lib/priceUtils";
 import { CheckIcon, CrystalIcon, HeartIcon } from "./icons";
@@ -8,8 +9,8 @@ interface ItemCardProps {
   item: StoreItem;
   purchased: boolean;
   isWishlisted: boolean;
-  onToggle: () => void;
-  onToggleWishlist: () => void;
+  onToggle: (id: string) => void;
+  onToggleWishlist: (id: string) => void;
 }
 
 // The square inside a card button while the button is off.
@@ -43,7 +44,7 @@ function CardButton({ on, squareOn, label, onClick, children }: CardButtonProps)
   );
 }
 
-export default function ItemCard({ item, purchased, isWishlisted, onToggle, onToggleWishlist }: ItemCardProps) {
+function ItemCard({ item, purchased, isWishlisted, onToggle, onToggleWishlist }: ItemCardProps) {
   const dropped = hasPriceDropped(item);
   const badgeLabel = getPriceBadgeLabel(item);
   const previousPrice = hasPriceChanged(item) ? getPreviousPrice(item) : null;
@@ -93,7 +94,7 @@ export default function ItemCard({ item, purchased, isWishlisted, onToggle, onTo
             on={isWishlisted}
             squareOn="border-gold bg-gold text-gold-ink"
             label={isWishlisted ? `移出願望清單：${item.name}` : `加入願望清單：${item.name}`}
-            onClick={onToggleWishlist}
+            onClick={() => onToggleWishlist(item.id)}
           >
             <HeartIcon filled={isWishlisted} className="size-4" />
           </CardButton>
@@ -101,7 +102,7 @@ export default function ItemCard({ item, purchased, isWishlisted, onToggle, onTo
             on={purchased}
             squareOn="border-parchment bg-parchment text-night"
             label={purchased ? `取消已購買：${item.name}` : `標記已購買：${item.name}`}
-            onClick={onToggle}
+            onClick={() => onToggle(item.id)}
           >
             <CheckIcon className="size-4" />
           </CardButton>
@@ -134,3 +135,6 @@ export default function ItemCard({ item, purchased, isWishlisted, onToggle, onTo
     </article>
   );
 }
+
+// Memoised, so a toggle re-renders only the card it changes. The callbacks take the id, so the grid can hand every card the same stable functions.
+export default memo(ItemCard);
