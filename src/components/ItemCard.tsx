@@ -15,6 +15,34 @@ interface ItemCardProps {
 // The square inside a card button while the button is off.
 const SQUARE_OFF = "border-parchment/30 bg-night/72 text-parchment";
 
+interface CardButtonProps {
+  on: boolean;
+  squareOn: string;
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}
+
+// The wish and the purchase button: a 44px target around a 34px square, which takes `squareOn` while the button is on.
+function CardButton({ on, squareOn, label, onClick, children }: CardButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className="group/btn grid size-11 cursor-pointer place-items-center"
+    >
+      <span
+        className={`grid size-[34px] place-items-center rounded-md border-2 group-hover/btn:border-gold ${
+          on ? squareOn : SQUARE_OFF
+        }`}
+      >
+        {children}
+      </span>
+    </button>
+  );
+}
+
 export default function ItemCard({ item, purchased, isWishlisted, onToggle, onToggleWishlist }: ItemCardProps) {
   const dropped = hasPriceDropped(item);
   const badgeLabel = getPriceBadgeLabel(item);
@@ -61,34 +89,22 @@ export default function ItemCard({ item, purchased, isWishlisted, onToggle, onTo
         )}
         {/* Each label names what a press does next, so the buttons carry no aria-pressed. */}
         <div className="absolute top-0.5 right-0.5 flex">
-          <button
-            type="button"
+          <CardButton
+            on={isWishlisted}
+            squareOn="border-gold bg-gold text-gold-ink"
+            label={isWishlisted ? `移出願望清單：${item.name}` : `加入願望清單：${item.name}`}
             onClick={onToggleWishlist}
-            aria-label={isWishlisted ? `移出願望清單：${item.name}` : `加入願望清單：${item.name}`}
-            className="group/btn grid size-11 cursor-pointer place-items-center"
           >
-            <span
-              className={`grid size-[34px] place-items-center rounded-md border-2 group-hover/btn:border-gold ${
-                isWishlisted ? "border-gold bg-gold text-gold-ink" : SQUARE_OFF
-              }`}
-            >
-              <HeartIcon filled={isWishlisted} className="size-4" />
-            </span>
-          </button>
-          <button
-            type="button"
+            <HeartIcon filled={isWishlisted} className="size-4" />
+          </CardButton>
+          <CardButton
+            on={purchased}
+            squareOn="border-parchment bg-parchment text-night"
+            label={purchased ? `取消已購買：${item.name}` : `標記已購買：${item.name}`}
             onClick={onToggle}
-            aria-label={purchased ? `取消已購買：${item.name}` : `標記已購買：${item.name}`}
-            className="group/btn grid size-11 cursor-pointer place-items-center"
           >
-            <span
-              className={`grid size-[34px] place-items-center rounded-md border-2 group-hover/btn:border-gold ${
-                purchased ? "border-parchment bg-parchment text-night" : SQUARE_OFF
-              }`}
-            >
-              <CheckIcon className="size-4" />
-            </span>
-          </button>
+            <CheckIcon className="size-4" />
+          </CardButton>
         </div>
       </div>
       <div className="flex flex-1 flex-col gap-2 px-3 pt-[22px] pb-3">
