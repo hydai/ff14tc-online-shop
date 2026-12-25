@@ -125,19 +125,22 @@ Removing the native bindings produced 503 while the first-stage Taiwan
 route continued serving its fixture. These checks do not model real edge
 locations or guarantee production quota availability.
 
-1. Before deployment, confirm the account's plan, namespace IDs, recent
-   request and KV totals, and the current compatible Worker version for
-   rollback. Use synthetic profiles in an isolated environment to check
-   the bindings, shared purchases and legacy Taiwan save round trips.
-2. In the implementation commit, update the Worker configuration and
-   generated types together. Adapt [the Worker tests](../../worker/test/profiles.test.js),
-   [account tests](../../worker/test/accounts.test.js) and [browser harness](../../scripts/storefront.browser.ts)
-   to inject the native bindings. Assert that successful Global requests
-   never touch a counter key. Retain the old Taiwan tests during stage one.
-3. Release the Global-only change before publishing the polling site.
-   Compare Taiwan sync success, 429s, 5xx responses and KV operations by
-   route family with the baseline. If remaining reads threaten Taiwan's
-   capacity, reduce polling demand before increasing Global traffic.
+1. Recheck the [production preflight](2026-12-25-global-store-acceptance.md#production-preflight)
+   before release. Compare the live Worker name, compatibility date and
+   `TCSTORE` namespace with the candidate. Keep the full active version ID
+   for rollback. Check every traffic-serving version of each account Worker
+   for a `ratelimit` binding with the proposed `namespace_id`, including
+   both versions of any split deployment.
+2. Run the [Worker tests](../../worker/test/profiles.test.js),
+   [account tests](../../worker/test/accounts.test.js) and [browser suite](../../scripts/storefront.browser.ts).
+   Repeat the [Taiwan upgrade test](../../scripts/tcUpgrade.browser.ts)
+   with synthetic profiles if the candidate changes.
+3. Release the Worker before publishing the polling site. Compare HTTP
+   429s, 5xx responses, execution errors and KV operations with the
+   [Taiwan baseline](2026-12-25-global-store-acceptance.md#taiwan-baseline).
+   After Global launches, both stores contribute to these totals. Check
+   Taiwan sync independently before attributing a change to one store.
+   If reads threaten Taiwan's capacity, reduce Global polling demand.
 4. If Taiwan moves later, first verify its legacy eight-character import,
    edit, export and reload flows. Remove KV counter logic and test that
    neither store writes counter keys. Retain the Global-only version as

@@ -294,8 +294,9 @@ npm run typecheck --prefix worker
 npm run deploy --prefix worker -- --dry-run
 ```
 
-Before deploying, confirm that namespace `1635792732` is reserved for this
-limiter in the target account. Use independent IDs for other environments.
+Before deploying, repeat the [production preflight](docs/plans/2026-12-25-global-store-acceptance.md#production-preflight).
+Confirm that no other Worker uses limiter namespace `1635792732`. Use
+independent IDs for other environments.
 
 ## Catalogs and offline tests
 
