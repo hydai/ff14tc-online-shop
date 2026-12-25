@@ -1,4 +1,5 @@
 import { validProfile } from "../../src/lib/profileSchema";
+import { manageAccount, membership, sharedItems } from "./accounts";
 
 interface Env {
   TCSTORE: KVNamespace;
@@ -9,23 +10,64 @@ const MAX_BODY_SIZE = 100 * 1024; // 100KB
 const RATE_LIMIT_MAX = 300;
 const RATE_LIMIT_WINDOW = 60; // seconds
 
-function corsHeaders(): HeadersInit {
+function corsHeaders(account = false): HeadersInit {
   return {
     "Access-Control-Allow-Origin": CORS_ORIGIN,
-    "Access-Control-Allow-Methods": "GET, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Methods": account ? "POST, OPTIONS" : "GET, PUT, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Max-Age": "86400",
   };
 }
 
-function jsonResponse(data: unknown, status: number): Response {
+function jsonResponse(data: unknown, status: number, account = false): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json",
-      ...corsHeaders(),
+      ...corsHeaders(account),
+      ...(account && { "Cache-Control": "no-store" }),
     },
   });
+}
+
+async function accountRequest(request: Request, kv: KVNamespace, id?: string) {
+  try {
+    if (id) {
+      if (request.method !== "GET") return jsonResponse({ error: "Method not allowed" }, 405);
+      const response = jsonResponse(await sharedItems(kv, id), 200);
+      response.headers.set("Cache-Control", "no-store");
+      return response;
+    }
+    if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405, true);
+    if (request.headers.get("Content-Type")?.split(";")[0] !== "application/json") {
+      return jsonResponse({ error: "Expected JSON" }, 415, true);
+    }
+    const reader = request.body?.getReader();
+    if (!reader) return jsonResponse({ error: "Missing request" }, 400, true);
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    let raw = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 2048) {
+        await reader.cancel();
+        return jsonResponse({ error: "Body too large" }, 413, true);
+      }
+      raw += decoder.decode(value, { stream: true });
+    }
+    let input: unknown;
+    try {
+      input = JSON.parse(raw + decoder.decode());
+    } catch {
+      return jsonResponse({ error: "Invalid JSON" }, 400, true);
+    }
+    const result = await manageAccount(kv, input);
+    return jsonResponse(result.body, result.status, true);
+  } catch {
+    return jsonResponse({ error: "Account service unavailable" }, 503, !id);
+  }
 }
 
 async function checkRateLimit(key: string, kv: KVNamespace): Promise<boolean> {
@@ -43,19 +85,23 @@ async function checkRateLimit(key: string, kv: KVNamespace): Promise<boolean> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const account = url.pathname === "/global/accounts";
+    const shared = url.pathname.match(/^\/global\/shared\/([A-Za-z0-9]{8})$/);
 
     // CORS preflight
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: corsHeaders() });
+      return new Response(null, { status: 204, headers: corsHeaders(account) });
     }
 
     // Keep the original TC counter and its current window independent of Global traffic.
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
-    const prefix = url.pathname.startsWith("/global/") ? "global:" : "";
+    const prefix = account ? "global:accounts:" : shared ? "global:shared:" :
+      url.pathname.startsWith("/global/") ? "global:" : "";
     const allowed = await checkRateLimit(`${prefix}ratelimit:${ip}`, env.TCSTORE);
     if (!allowed) {
-      return jsonResponse({ error: "Rate limit exceeded" }, 429);
+      return jsonResponse({ error: "Rate limit exceeded" }, 429, account);
     }
+    if (account || shared) return accountRequest(request, env.TCSTORE, shared?.[1]);
 
     // Preserve the original TC route and keys, even for identical raw IDs.
     const match = url.pathname.match(/^\/(global\/)?profiles\/([A-Za-z0-9]{8})$/);
@@ -108,6 +154,9 @@ export default {
       }
 
       case "DELETE": {
+        if (store === "global" && await membership(env.TCSTORE, profileId)) {
+          return jsonResponse({ error: "Unlink this character first" }, 409);
+        }
         await env.TCSTORE.delete(kvKey);
         return jsonResponse({ ok: true }, 200);
       }

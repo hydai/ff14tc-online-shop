@@ -1,4 +1,5 @@
 import type { StoreText } from "@/lib/storeText";
+import type { AccountText } from "./accountText";
 
 export const en: StoreText = {
   title: "FFXIV Online Store Checklist",
@@ -48,4 +49,27 @@ export const en: StoreText = {
   notFound: "Share code not found", failed: "Import failed. Try again later.", importing: "Importing…",
   import: "Import", exportJson: "Export JSON", importJson: "Import JSON",
   imported: "Import successful", invalidFile: "Choose a valid Global character file.", invalidJson: "Could not read the JSON file.",
+};
+
+export const accountEn: AccountText = {
+  cloud: "Cloud linked", source: "another character on this account",
+  enable: "Sync this group", enableNote: "Link this group to a cloud service account. Import any one character on another device to see account-wide purchases.",
+  syncFirst: "Enable sync for each character and wait for uploads to finish.",
+  linked: "Account-wide purchases are included. Enter the admin code to manage this group.",
+  stale: "The cloud shows no link for this character. Refresh later or reimport the account.",
+  pending: "Setup was interrupted. Reimport all characters. If the account cannot be found, try again later.",
+  storageFailed: "Could not save the admin code. Group sync has not started.",
+  code: "Account admin code", open: "Import account", reload: "Reimport all characters",
+  warning: "Anyone with this code can read and edit every character. Keep a private copy. Only browsers where you enable or import this account save the code.",
+  reveal: "Show admin code", conceal: "Hide admin code", copy: "Copy admin code",
+  forget: "Forget admin code on this device", confirmForget: "Save your code first. Characters will stay here. You will need the code to manage them again. Continue?",
+  add: "Link", remove: "Unlink", removed: "Removed locally",
+  confirmRemove: (name) => `Unlink ${name}? Personal records will be kept.`,
+  dissolve: "Disband cloud group", confirmDissolve: "Stop sharing for all members and invalidate this code? Personal records will be kept.",
+  notFound: "Account not found. Check the code or try again later.",
+  conflict: "A character is already linked or the group changed. Check the characters or reimport the account.",
+  failed: "Could not confirm the changes. Reimport the account later.",
+  readFailed: "Could not update shared items. Try again later.", refresh: "Refresh shared items",
+  saveFailed: "Could not save the admin code. Copy it and keep it safe.",
+  limit: (n) => `Each cloud account supports up to ${n} characters.`,
 };

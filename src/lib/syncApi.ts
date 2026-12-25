@@ -1,7 +1,7 @@
 import type { Profile, Store } from "@/types";
 import { validProfile } from "./profileSchema";
 
-const API_BASE = process.env.NEXT_PUBLIC_SYNC_API_URL ?? "https://ffxiv-tc-profile-api.z54981220.workers.dev";
+export const API_BASE = process.env.NEXT_PUBLIC_SYNC_API_URL ?? "https://ffxiv-tc-profile-api.z54981220.workers.dev";
 
 function endpoint(store: Store, id: string) {
   if (!/^[A-Za-z0-9]{8}$/.test(id)) throw new Error("Invalid profile ID");

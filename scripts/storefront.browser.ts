@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { chromium } from "playwright";
@@ -7,6 +8,7 @@ import data from "../data/global.json";
 import tc from "../data/items.json";
 import mapping from "../data/product-mapping.json";
 import { accountGroupsKey } from "../src/lib/accountGroups";
+import { accountsKey } from "../src/app/global/managedAccounts";
 import type { Profile } from "../src/types";
 
 const base = "https://shop.test";
@@ -30,6 +32,9 @@ async function openStore(t: TestContext, width = 390) {
     const request = route.request();
     const url = new URL(request.url());
     requests.add(url.href);
+    if (url.pathname.startsWith("/global/shared/")) {
+      return route.fulfill({ json: { linked: false, purchased: [] }, headers: { "access-control-allow-origin": base } });
+    }
     if (/^\/(global\/)?profiles\//.test(url.pathname)) {
       const headers = {
         "access-control-allow-origin": base,
@@ -126,7 +131,8 @@ test("TC opens an existing multi-character save without fetching Global assets o
     const { pathname } = new URL(url);
     if (pathname.endsWith(".js")) {
       const script = readFileSync(join("out", pathname));
-      for (const marker of ["onlinestore-img.finalfantasyxiv.com", "ffxiv-global-language", accountGroupsKey, "invalid-rate"]) {
+      for (const marker of ["onlinestore-img.finalfantasyxiv.com", "ffxiv-global-language",
+        accountGroupsKey, accountsKey, "/global/shared/", "/global/accounts", "invalid-rate"]) {
         assert.equal(script.includes(marker), false, `Unexpected Global content in TC script: ${marker}`);
       }
     }
@@ -463,6 +469,214 @@ test("both Global catalogs display only reviewed Taiwan names with native fallba
   }
   assert.deepEqual(reads, []);
   assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
+
+// Run the actual API handler with the same in-memory KV across independent
+// browsers. Load it through tsx so the web build needs no Worker type packages.
+function cloudService(profiles: Profile[], dropCreateResponse = false) {
+  const values = new Map(profiles.map((p) => ["global:profile:" + p.id, JSON.stringify(p)]));
+  const env = { TCSTORE: {
+    get: async (key: string) => values.get(key) ?? null,
+    put: async (key: string, value: string) => values.set(key, value),
+    delete: async (key: string) => values.delete(key),
+  } };
+  const worker: { fetch(request: Request, bindings: typeof env): Promise<Response> } =
+    createRequire(join(process.cwd(), "worker/package.json"))("./src/index.ts").default;
+  return async (t: TestContext, width: number) => {
+    const { page, errors } = await openStore(t, width);
+    const requests: string[] = [];
+    await page.route(/\/global\/(accounts$|shared\/|profiles\/)/, async (route) => {
+      const req = route.request();
+      const path = new URL(req.url()).pathname;
+      const request = new Request("https://worker.test" + path, {
+        method: req.method(), body: req.postData(), headers: { "Content-Type": "application/json" },
+      });
+      const response = await worker.fetch(request, env);
+      const body = await response.text();
+      requests.push([path, req.postData(), body].join(" "));
+      if (dropCreateResponse && req.method() === "POST" && req.postDataJSON().action === "create") {
+        return route.abort();
+      }
+      const headers = { ...Object.fromEntries(response.headers), "access-control-allow-origin": base };
+      await route.fulfill({ status: response.status, headers, body });
+    });
+    const menu = page.locator('[aria-controls="profile-panel"]');
+    const panel = page.locator("#profile-panel");
+    const details = panel.locator("summary");
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("ffxiv-global-profiles")!));
+    return { page, errors, requests, menu, panel, details, saved };
+  };
+}
+
+test("cloud accounts support a private G- import, shared updates, A- management and unlinking", async (t) => {
+  const ride = data.jp.items.find((item) => item.delivery === "account")!;
+  const single = data.jp.items.find((item) => item.delivery === "character")!;
+  const buyer: Profile = { id: "Player01", name: "小光", store: "global", purchased: [ride.id, single.id],
+    wishlist: [single.id], updatedAt: 10 };
+  const alt: Profile = { ...buyer, id: "Player02", name: "小月", purchased: [], wishlist: [ride.id] };
+  const extra: Profile = { ...alt, id: "Player03", name: "小星" };
+  const profiles = [buyer, alt, extra];
+  const device = cloudService(profiles);
+  const a = await device(t, 390);
+  const b = await device(t, 1264);
+  await a.page.addInitScript((raw) => {
+    if (!localStorage.getItem("ffxiv-global-profiles")) localStorage.setItem("ffxiv-global-profiles", raw);
+  }, JSON.stringify({ version: 1, activeProfileId: alt.id, profiles }));
+  await a.page.goto(base + "/global/#jp");
+  await a.page.getByText("已同步", { exact: true }).waitFor();
+  await a.menu.click();
+  await a.details.click();
+  await a.panel.getByRole("checkbox", { name: buyer.name }).check();
+  assert.ok(!a.requests.some((path) => path.includes("/global/accounts")));
+  await a.panel.getByText("啟用群組同步").click();
+  await a.panel.getByText("顯示管理碼").click();
+  const code = await a.panel.locator("details code").innerText();
+  assert.match(code, /^A-[A-Za-z0-9]{24}$/);
+  assert.equal(await a.page.evaluate((key) => localStorage.getItem(key), accountGroupsKey), null);
+  assert.deepEqual((await a.saved()).profiles, profiles);
+  assert.ok(await a.panel.evaluate((node) => node.scrollWidth <= node.clientWidth));
+  await a.panel.getByRole("button", { name: /連結角色 小星/ }).click();
+  await a.panel.getByRole("button", { name: /解除連結 小星/ }).waitFor();
+  await a.page.reload();
+  await a.page.getByText("已同步", { exact: true }).waitFor();
+  await a.menu.click();
+  await a.details.click();
+  await a.panel.getByText("顯示管理碼").waitFor();
+  assert.equal(await a.panel.locator("details code").count(), 0);
+
+  await b.page.goto(base + "/global/#us");
+  await b.menu.click();
+  await b.panel.getByLabel("分享碼", { exact: true }).fill("G-" + alt.id);
+  await b.panel.getByRole("button", { name: "匯入", exact: true }).click();
+  const shared = b.page.locator("article").getByText("由「同帳號角色」共用", { exact: true });
+  await shared.waitFor();
+  await b.details.click();
+  await b.panel.getByText(/已套用帳號共用商品/).waitFor();
+  assert.equal(await b.panel.getByText("顯示管理碼").count(), 0);
+  assert.equal(await b.page.evaluate((key) => localStorage.getItem(key), accountsKey), null);
+  assert.deepEqual((await b.saved()).profiles, [alt]);
+  assert.ok(b.requests.every((request) => ![code, buyer.name, buyer.id, single.id, extra.id].some((s) => request.includes(s))));
+  const downloading = b.page.waitForEvent("download");
+  await b.panel.getByText("匯出 JSON").click();
+  assert.deepEqual(JSON.parse(readFileSync(await (await downloading).path(), "utf8")), alt);
+
+  // Editing the buyer must change the other device's view even though the
+  // recipient's updatedAt, purchases and wishlist are all unchanged.
+  await a.panel.getByRole("button", { name: buyer.name, exact: true }).click();
+  await a.menu.click();
+  const card = a.page.locator("article").filter({ has: a.page.locator(`a[href="${ride.detailUrl}"]`) });
+  await card.getByLabel(/^取消已購買/).click();
+  await a.page.getByText("已同步", { exact: true }).waitFor();
+  await b.page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await shared.waitFor({ state: "detached" });
+  assert.deepEqual((await b.saved()).profiles, [alt]);
+  await card.getByLabel(/^標記已購買/).click();
+  await a.page.getByText("已同步", { exact: true }).waitFor();
+  await b.panel.getByText("更新共用商品").click();
+  await shared.waitFor();
+
+  await b.page.evaluate(() => localStorage.clear());
+  await b.page.reload();
+  await b.menu.click();
+  await b.details.click();
+  const input = b.panel.getByLabel("帳號管理碼", { exact: true });
+  const open = b.panel.getByText("匯入帳號", { exact: true });
+  await input.fill("G-" + alt.id);
+  assert.ok(await open.isDisabled());
+  await input.fill(code);
+  await open.click();
+  await b.panel.getByText("顯示管理碼").waitFor();
+  assert.deepEqual((await b.saved()).profiles.map((p: Profile) => p.id).sort(), profiles.map((p) => p.id));
+  await b.panel.getByRole("button", { name: extra.name, exact: true }).click();
+  await shared.waitFor();
+  b.page.once("dialog", (dialog) => dialog.accept());
+  await b.panel.getByRole("button", { name: /解除連結 小星/ }).click();
+  await shared.waitFor({ state: "detached" });
+  assert.deepEqual((await b.saved()).profiles.find((p: Profile) => p.id === extra.id), extra);
+  await b.panel.getByRole("button", { name: alt.name, exact: true }).click();
+  await shared.waitFor();
+  b.page.once("dialog", (dialog) => dialog.accept());
+  await b.panel.getByText("解散雲端群組").click();
+  await shared.waitFor({ state: "detached" });
+  assert.equal(await b.page.evaluate((key) => localStorage.getItem(key), accountsKey), null);
+  assert.deepEqual((await b.saved()).profiles.find((p: Profile) => p.id === alt.id), alt);
+  await a.page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await a.menu.click();
+  await a.details.click();
+  await a.panel.getByText(/雲端尚未顯示此角色的連結/).waitFor();
+  assert.equal(await a.panel.getByText("解散雲端群組").count(), 0);
+  a.page.once("dialog", (dialog) => dialog.accept());
+  await a.panel.getByText("忘記本機管理碼").click();
+  assert.equal(await a.page.evaluate((key) => localStorage.getItem(key), accountsKey), null);
+  assert.equal((await a.saved()).profiles.length, 3);
+  assert.deepEqual(a.errors, []);
+  assert.deepEqual(b.errors, []);
+});
+
+test("cloud accounts leave a migrated Global list private, even inside a local group", async (t) => {
+  const local: Profile = { id: "Local001", name: "僅限本機", store: "global", purchased: [], wishlist: [], updatedAt: 1 };
+  const synced = { ...local, id: "Other001", name: "已上傳" };
+  const device = cloudService([synced]);
+  const { page, menu, panel, details, requests, errors } = await device(t, 390);
+  await page.addInitScript(({ raw, key, groups }) => {
+    localStorage.setItem("ffxiv-global-profiles", raw);
+    localStorage.setItem(key, groups);
+  }, {
+    raw: JSON.stringify({ version: 1, activeProfileId: local.id, profiles: [local, synced], localOnlyId: local.id }),
+    key: accountGroupsKey, groups: JSON.stringify({ version: 1, groups: [[local.id, synced.id]] }),
+  });
+  await page.goto(base + "/global/#jp");
+  await page.getByText("僅存本機", { exact: true }).waitFor();
+  await menu.click();
+  await details.click();
+  assert.ok(await panel.getByText("啟用群組同步").isDisabled());
+  assert.equal(requests.length, 0);
+  await panel.getByRole("button", { name: synced.name, exact: true }).click();
+  await page.getByText("已同步", { exact: true }).waitFor();
+  assert.ok(await panel.getByText("啟用群組同步").isDisabled());
+  assert.ok(requests.every((request) => !request.includes(local.id) && !request.includes("/accounts")));
+  assert.deepEqual(errors, []);
+});
+
+test("cloud accounts require local code storage and survive a lost creation response", async (t) => {
+  const profile: Profile = { id: "Sample01", name: "測試", store: "global", purchased: [], wishlist: [], updatedAt: 10 };
+  const device = cloudService([profile], true);
+  const { page, menu, panel, details, requests, saved, errors } = await device(t, 390);
+  await page.addInitScript(({ key, profile }) => {
+    if (!localStorage.getItem("ffxiv-global-profiles")) {
+      localStorage.setItem("ffxiv-global-profiles", JSON.stringify({
+        version: 1, activeProfileId: profile.id, profiles: [profile],
+      }));
+      localStorage.setItem("block", "yes");
+    }
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key && localStorage.getItem("block")) throw new DOMException("Storage full", "QuotaExceededError");
+      set.call(this, name, value);
+    };
+  }, { key: accountsKey, profile });
+  await page.goto(base + "/global/#jp");
+  await page.getByText("已同步", { exact: true }).waitFor();
+  await menu.click();
+  await details.click();
+  await panel.getByText("啟用群組同步", { exact: true }).click();
+  await panel.getByText(/尚未啟用群組同步/).waitFor();
+  assert.ok(requests.every((request) => !request.includes("/accounts")));
+  await page.evaluate(() => localStorage.removeItem("block"));
+  await panel.getByText("啟用群組同步", { exact: true }).click();
+  await panel.getByText(/上次啟用時同步中斷/).waitFor();
+  const stored = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).accounts[0], accountsKey);
+  const pending = await stored();
+  assert.equal(pending.pending, true);
+  await page.reload();
+  await page.getByText("已同步", { exact: true }).waitFor();
+  await menu.click();
+  await details.click();
+  await panel.getByRole("button", { name: "重新匯入所有角色", exact: true }).click();
+  await panel.getByText("解散雲端群組").waitFor();
+  assert.deepEqual(await stored(), { code: pending.code, members: [profile.id] });
+  assert.deepEqual((await saved()).profiles, [profile]);
   assert.deepEqual(errors, []);
 });
 

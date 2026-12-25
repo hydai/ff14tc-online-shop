@@ -12,7 +12,8 @@ Online Store catalogs. Track purchases and plan a wishlist.
 - View purchase progress with a visual progress bar
 - Switch between JPY and USD while retaining Global purchases, wishlist and filters
 - Manage separate characters, share codes and JSON backups for Taiwan and Global
-- Group Global characters on the same service account and filter by delivery scope
+- Group Global characters locally or sync account-wide purchases across devices
+- Filter Global products by delivery scope
 - See the delivery scope, regular price and any quoted sale price on Global products
 - Compare JP and US prices and wishlist totals with an optional USD to JPY estimate
 
@@ -98,6 +99,11 @@ snapshot. Check any regional differences, review the diff, run `npm test` and
 `npm run build`, then commit the snapshot. A failed import leaves the previous
 file in place. Investigate the cause before retrying.
 
+`npm run crawl:global` also rebuilds `worker/src/account-products.json` from
+the saved catalogs. Commit this list with any snapshot changes. Run
+`npm run account:products` to regenerate just the list offline. The Worker
+uses these IDs to share only products marked for account-wide delivery.
+
 The browser lazy-loads official thumbnails directly from `file.ffxiv.com.tw`
 or `onlinestore-img.finalfantasyxiv.com`. The repository stores URLs only.
 Prices and availability can change between snapshots. Each product links
@@ -174,22 +180,54 @@ local copy only.
 
 Open the character panel and expand **服務帳號群組** (Service account group).
 Check the other characters on the same service account as the active one.
-Changes take effect immediately. Each character can belong to one group.
-Uncheck a member or choose **解除群組** to separate the entire group.
-Removing a character also removes its membership.
+Groups start on this browser only. The `ffxiv-global-account-groups` key
+contains character IDs. Uncheck a member, remove a local character or
+choose **解除群組** to change local grouping.
 
-Account-wide items purchased by a group member count toward progress and
-**Hide purchased** for the other members. The card names the character
-that recorded the purchase. Switch to that character to change it. If more
-than one character recorded the same purchase, the item remains owned until
-the last mark is cleared. Single-character purchases and wishlists stay
-independent. The delivery filter works with or without a group.
+Shared items count toward progress and **Hide purchased**. Change a purchase
+on the character that recorded it. If multiple characters recorded a purchase,
+it stays shared until the last mark is cleared. A character's purchases,
+wishlist and JSON backup always contain only their own records.
 
-Groups use the locally saved characters in this browser. Select a character
-to refresh its synced purchases after changes on another device. The
-`ffxiv-global-account-groups` key stores only groups of character IDs.
-Share codes, cloud profiles and JSON backups contain only the individual
-character's data. Regroup characters separately on each device.
+#### Optional cloud sync
+
+1. Sync the characters individually first. A migrated private list must be
+   explicitly enabled. Select **啟用群組同步** (Sync this group) to move the
+   group to the cloud. A single character can start a group too.
+2. Copy the **帳號管理碼** (account admin code) somewhere private. This is
+   a group in this checklist. No Square Enix login is involved.
+3. On another device, choose the code that grants the access you want.
+
+| Code | What the receiving browser can do |
+| --- | --- |
+| `G-` and 8 characters | Import and edit one character. See shared item IDs without learning who bought them, their codes or their personal lists. |
+| `A-` and 24 characters | In **服務帳號群組**, enter the admin code and choose **匯入帳號**. Import and edit every member, link or unlink characters, or disband the group. |
+
+Each character can belong to one cloud account, with up to 32 members.
+Anyone with the admin code can access the entire group. Browsers that enable
+or import the account remember the code separately in
+`ffxiv-global-cloud-accounts`. **忘記本機管理碼** removes the saved admin
+code. It leaves the imported characters on the device. A character code
+cannot recover a lost admin code.
+
+Setup saves the admin code before it contacts the Worker. If the browser
+cannot save it, the group stays local. If setup is interrupted after the
+request was sent, reopen the group and choose **重新匯入所有角色** to
+check whether the account was created.
+
+Removing a local character leaves cloud membership intact. Use **解除連結**
+to end sharing for one member or **解散雲端群組** to invalidate the admin
+code and end sharing for everyone. Neither operation erases individual
+records or revokes character codes already imported on other devices.
+Choose **重新匯入所有角色** to update the saved member list on another
+admin device.
+
+Shared items refresh when you select a character, refocus the page or
+choose **更新共用商品**. While a linked character is visible the site also
+checks every minute. [Workers KV](https://developers.cloudflare.com/kv/concepts/how-kv-works/)
+can take a minute or longer to propagate changes. If another device shows
+older results, refresh later. Avoid editing membership simultaneously
+on multiple devices because KV updates across keys are not atomic.
 
 ### Taiwan compatibility
 
@@ -217,10 +255,17 @@ list remains intact. That character stays local until the player selects
 **啟用雲端同步** in its panel. When storage is unavailable or unreadable,
 export a JSON backup before leaving the page.
 
-Deploy the updated Worker before publishing the static site. Both endpoints
+Deploy the updated Worker before publishing the static site. All endpoints
 use the existing `TCSTORE` binding. No existing KV keys need to move. Global
 requests use a separate per-IP counter and cannot spend the Taiwan counter.
 A missing Global endpoint never redirects a save to the Taiwan endpoint.
+
+The Global client reads `GET /global/shared/{characterId}` independently of
+the character timestamp. Only the link status and shared product IDs are
+returned. Management uses `POST /global/accounts` with the code in the
+JSON body. KV stores the member list under `global:account:{digest}` and a
+reverse index under `global:membership:{characterId}`. Both directions
+must agree before access. Existing profile keys and backups stay unchanged.
 
 ## Catalogs and offline tests
 

@@ -1,89 +1,48 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 import { ProfileView } from "@/components/ProfileStorefront";
 import { useStoreLanguage } from "@/components/StoreLanguage";
 import { useProfiles } from "@/hooks/useProfiles";
-import {
-  accountGroupsKey, addMember, groupOf, parseGroups, removeMember, sharedPurchases,
-  type AccountGroups,
-} from "@/lib/accountGroups";
+import { addMember, groupOf, removeMember, sharedPurchases } from "@/lib/accountGroups";
 import type { GlobalCatalog } from "@/lib/items";
-
-function readGroups() {
-  try {
-    return localStorage.getItem(accountGroupsKey);
-  } catch {
-    return undefined;
-  }
-}
-
-function subscribe(notify: () => void) {
-  function reload(event: StorageEvent) {
-    if (event.key === accountGroupsKey || event.key === null) notify();
-  }
-  window.addEventListener("storage", reload);
-  window.addEventListener(accountGroupsKey, notify);
-  return () => {
-    window.removeEventListener("storage", reload);
-    window.removeEventListener(accountGroupsKey, notify);
-  };
-}
-
-function useAccountGroups() {
-  const raw = useSyncExternalStore(subscribe, readGroups, () => null);
-  const [failed, setFailed] = useState(false);
-  const groups = useMemo(() => {
-    try {
-      return raw === undefined ? null : parseGroups(raw);
-    } catch {
-      return null;
-    }
-  }, [raw]);
-
-  function change(edit: (current: AccountGroups) => AccountGroups, reason: "edit" | "profileRemoved" = "edit") {
-    if (!groups) return;
-    try {
-      // A delayed storage event can leave a checkbox showing a different group.
-      // Removing a deleted character is safe even if its membership has changed.
-      const latest = localStorage.getItem(accountGroupsKey);
-      if (latest !== raw && reason === "edit") throw new Error("Group membership changed");
-      const current = latest === raw ? groups : parseGroups(latest);
-      const next = edit(current);
-      if (next !== current) {
-        if (next.length) localStorage.setItem(accountGroupsKey, JSON.stringify({ version: 1, groups: next }));
-        else localStorage.removeItem(accountGroupsKey);
-      }
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
-    window.dispatchEvent(new Event(accountGroupsKey));
-  }
-
-  return { groups, change, failed };
-}
+import { accountText } from "./accountText";
+import CloudControls from "./CloudControls";
+import { useCloudAccount } from "./useCloudAccount";
 
 export default function GlobalProfiles({ catalog }: { catalog: GlobalCatalog }) {
   const profiles = useProfiles("global");
   const { activeProfile: active, data, status } = profiles;
-  const { text } = useStoreLanguage();
-  const { groups, change, failed } = useAccountGroups();
-  const sharedBy = useMemo(() => sharedPurchases(catalog.items, data.profiles, groups ?? [], active),
-    [catalog.items, data.profiles, groups, active]);
-  const members = groups && active && groupOf(groups, active.id);
+  const { text, language } = useStoreLanguage();
+  const t = accountText[language];
+  const cloud = useCloudAccount(profiles);
+  const { local: { value: groups, change, failed }, localMembers: members, manager, sharing } = cloud;
+  const view = sharing.view;
+  const linked = view?.linked ?? (!!manager && !manager.pending);
+  const sharedBy = useMemo(() => {
+    if (!linked) return sharedPurchases(catalog.items, data.profiles, groups ?? [], active);
+    const inherited = new Set(view?.purchased);
+    const own = new Set(active?.purchased);
+    const sources = new Map<string, string>();
+    for (const item of catalog.items) {
+      if (item.delivery === "account" && inherited.has(item.id) && !own.has(item.id)) {
+        sources.set(item.id, t.source);
+      }
+    }
+    return sources;
+  }, [active, catalog.items, data.profiles, groups, linked, t, view]);
   const remove = (id: string) => change((current) => removeMember(current, id));
 
   return (
     <ProfileView catalog={catalog} profiles={profiles} sharedBy={sharedBy}
-      onRemove={(id) => change((current) => removeMember(current, id), "profileRemoved")}>
-      {active && status !== "temporary" && (
+      onRemove={(id) => change((current) => removeMember(current, id), "merge")}>
+      {status !== "temporary" && (
         <details className="shrink-0 border-y border-gold/20">
           <summary className="cursor-pointer py-3 text-sm font-bold text-parchment">
             {text.group}
-            <span className="ml-2 text-xs text-gold">{members ? text.memberCount(members.length) : text.ungrouped}</span>
+            <span className="ml-2 text-xs text-gold">{linked ? t.cloud : members ? text.memberCount(members.length) : text.ungrouped}</span>
           </summary>
-          {groups && (
+          {active && !linked && !manager && groups && (
             <div className="flex flex-col gap-2 pb-3 text-sm">
               <p className="font-bold wrap-anywhere">{text.groupWith(active.name)}</p>
               <p className="text-xs leading-relaxed text-mist">{text.groupNote}</p>
@@ -91,7 +50,7 @@ export default function GlobalProfiles({ catalog }: { catalog: GlobalCatalog }) 
               {data.profiles.map((profile) => {
                 if (profile.id === active.id) return null;
                 const checked = members?.includes(profile.id) ?? false;
-                const unavailable = !checked && !!groupOf(groups, profile.id);
+                const unavailable = !checked && (!!groupOf(groups, profile.id) || !!cloud.managerOf(profile.id));
                 return (
                   <label key={profile.id}
                     className="flex min-h-11 cursor-pointer items-center gap-2 bg-night px-2 has-disabled:cursor-default has-disabled:text-dim">
@@ -124,6 +83,7 @@ export default function GlobalProfiles({ catalog }: { catalog: GlobalCatalog }) 
               )}
             </div>
           )}
+          <CloudControls profiles={profiles} cloud={cloud} />
         </details>
       )}
       {(!groups || failed) && <p className="text-sm text-danger" role="alert">{groups ? text.groupFailed : text.groupError}</p>}
