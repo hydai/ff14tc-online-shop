@@ -282,7 +282,8 @@ A denied request returns 429. If the native binding is unavailable, Global
 returns 503 before accessing player data. The `global_rate_limit` events
 record only the route family and outcome. Neither case changes Taiwan's
 limiter. See the [rollout plan](docs/plans/2026-12-25-worker-rate-limiting.md)
-for capacity checks and rollback.
+for capacity checks and rollback. The [KV and Durable Objects comparison](docs/plans/2026-12-25-kv-vs-durable-objects.md)
+records why both stores keep player data in KV.
 
 Run these checks from the repository root after installing Worker dependencies
 with `npm ci --prefix worker`. After changing bindings, regenerate the checked-in

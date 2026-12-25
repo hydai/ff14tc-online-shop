@@ -6,15 +6,16 @@ locally with synthetic data. This assessment leaves production unchanged.
 **Stage one implementation.** The [Worker configuration](../../worker/wrangler.jsonc)
 now declares `GLOBAL_LIMITER` only. The [handler](../../worker/src/index.ts)
 keeps Taiwan on KV. Local tests cover both routes together. Confirm the
-target namespace and observe the deployed Global change before moving Taiwan.
+target namespace before deploying Global.
 
 ## Recommendation
 
-Move all three Global counters to one Workers Rate Limiting binding first.
-Keep Taiwan on its existing code path during that rollout. Once Taiwan
-sync and Global polling have been verified together, move Taiwan to a
-separate binding and retire the KV counter helper. No change is needed to
-the website, character codes, account codes, backup format or player records.
+Use one Workers Rate Limiting binding for all three Global counters.
+Keep Taiwan on its existing code path. The [Workers Paid assessment](2026-12-25-kv-vs-durable-objects.md)
+found no cost pressure to move Taiwan or introduce Durable Objects.
+[Issue #9](https://github.com/hydai/ff14tc-online-shop/issues/9) tracks
+a possible second stage for Taiwan. No change is needed to the website,
+character codes, account codes, backup format or player records.
 
 The Worker at `cd408f1` performed a KV read and
 write for each allowed request except CORS preflight, including reads of
@@ -101,16 +102,14 @@ tab belongs to a two-member group, those polls still use 24,000 KV reads.
 The estimate excludes initial loads, refocusing and edits. It describes
 demand before any platform quota is exhausted.
 
-[KV pricing](https://developers.cloudflare.com/kv/platform/pricing/) lists
-100,000 reads and 1,000 writes per day on Free. On Paid, the included
-monthly quantities are 10 million reads and 1 million writes. At the
-published overage rates, avoiding 6,000 of each saves $0.033 in KV charges
-if both operations are already above their included quantities. Within
-both allowances the immediate savings are capacity only.
+The [30-day usage estimate](2026-12-25-kv-vs-durable-objects.md#global-shared-purchases)
+uses the account's Workers Paid allowances. At this traffic level, skipping
+counter writes leaves more capacity with no expected reduction in KV charges.
 [Worker requests and CPU](https://developers.cloudflare.com/workers/platform/pricing/)
 still count. Separate counters do not reserve those resources or KV usage
-for Taiwan. The target plan, available capacity and production bill were
-not inspected.
+for Taiwan. The [zone's WAF rules](https://developers.cloudflare.com/waf/rate-limiting-rules/)
+have separate configuration. The [Workers binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/#monitoring)
+has no dashboard usage view. Its account-specific limits remain unverified.
 
 ## Verification and rollout
 
@@ -139,8 +138,8 @@ locations or guarantee production quota availability.
    Compare Taiwan sync success, 429s, 5xx responses and KV operations by
    route family with the baseline. If remaining reads threaten Taiwan's
    capacity, reduce polling demand before increasing Global traffic.
-4. Move Taiwan separately after its legacy eight-character import, edit,
-   export and reload checks pass. Remove KV counter logic and test that
+4. If Taiwan moves later, first verify its legacy eight-character import,
+   edit, export and reload flows. Remove KV counter logic and test that
    neither store writes counter keys. Retain the Global-only version as
    the [rollback target](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
    for this step. A Worker rollback leaves stored records intact. If the
