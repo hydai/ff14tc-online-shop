@@ -59,9 +59,9 @@ export default function CloudControls({ cloud, profiles }: {
     <fieldset disabled={busy} className="flex min-w-0 flex-col gap-2 pb-3 text-sm" aria-busy={busy}>
       {sharing.failed && <p role="alert" className="text-danger">{t.readFailed}</p>}
       {stale && <p className={hint}>{manager?.pending ? busy ? text.status.syncing : t.pending : t.stale}</p>}
-      {sharing.failed || linked || stale ? (
+      {sharing.enabled && (
         <button type="button" className={button} onClick={sharing.refresh}>{t.refresh}</button>
-      ) : null}
+      )}
       {manager ? (
         <>
           <AdminCode key={manager.code} code={manager.code} />

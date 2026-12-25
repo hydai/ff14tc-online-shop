@@ -222,9 +222,12 @@ records or revokes character codes already imported on other devices.
 Choose **重新匯入所有角色** to update the saved member list on another
 admin device.
 
-Shared items refresh when you select a character, refocus the page or
-choose **更新共用商品**. While a linked character is visible the site also
-checks every minute. [Workers KV](https://developers.cloudflare.com/kv/concepts/how-kv-works/)
+For a synced Global character, the visible page checks shared items every
+minute, even if another device has yet to link that character. It pauses in
+the background or offline, then checks again when the page becomes visible
+or reconnects. Select a character, refocus the page or choose **更新共用商品**
+to check immediately. These reads never upload a character or a private list.
+[Workers KV](https://developers.cloudflare.com/kv/concepts/how-kv-works/)
 can take a minute or longer to propagate changes. If another device shows
 older results, refresh later. Avoid editing membership simultaneously
 on multiple devices because KV updates across keys are not atomic.

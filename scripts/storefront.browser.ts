@@ -509,6 +509,117 @@ function cloudService(profiles: Profile[], dropCreateResponse = false) {
   };
 }
 
+test("an open Global character discovers a new cloud group on another device without focus or reimport", async (t) => {
+  const ride = data.jp.items.find((item) => item.delivery === "account")!;
+  const buyer: Profile = { id: "Cloud001", name: "小光", store: "global", purchased: [ride.id],
+    wishlist: [], updatedAt: 10 };
+  const alt: Profile = { ...buyer, id: "Cloud002", name: "小月", purchased: [], wishlist: [ride.id] };
+  const device = cloudService([buyer, alt]);
+  const desktop = await device(t, 1264);
+  const phone = await device(t, 390);
+  await desktop.page.addInitScript((raw) => localStorage.setItem("ffxiv-global-profiles", raw),
+    JSON.stringify({ version: 1, activeProfileId: buyer.id, profiles: [buyer, alt] }));
+  await desktop.page.goto(base + "/global/#jp");
+  await desktop.page.getByText("已同步", { exact: true }).waitFor();
+  await desktop.menu.click();
+  await desktop.details.click();
+  await desktop.panel.getByRole("checkbox", { name: alt.name }).check();
+
+  await phone.page.clock.install({ time: new Date("2026-12-25T00:00:00Z") });
+  await phone.page.goto(base + "/global/#us");
+  await phone.menu.click();
+  await phone.panel.getByLabel("分享碼", { exact: true }).fill("G-" + alt.id);
+  await phone.panel.getByRole("button", { name: "匯入", exact: true }).click();
+  await phone.details.click();
+  await phone.panel.locator("button:enabled").filter({ hasText: "啟用群組同步" }).waitFor();
+  await phone.menu.click();
+  const original = await phone.saved();
+  const path = "/global/shared/" + alt.id;
+  const reads = () => phone.requests.filter((entry) => entry.startsWith(path));
+  assert.equal(reads().length, 1);
+  await phone.page.clock.pauseAt(new Date("2026-12-25T00:00:15Z"));
+  await desktop.panel.getByText("啟用群組同步").click();
+  await desktop.panel.getByText("解散雲端群組").waitFor();
+  const inherited = phone.page.locator("article").getByText("由「同帳號角色」共用", { exact: true });
+  assert.equal(await inherited.count(), 0);
+  await phone.page.clock.fastForward(60_000);
+  await inherited.waitFor({ timeout: 3000 });
+  assert.equal(reads().length, 2);
+
+  desktop.page.once("dialog", (dialog) => dialog.accept());
+  await desktop.panel.getByRole("button", { name: /解除連結 小月/ }).click();
+  await desktop.panel.getByRole("button", { name: /連結角色 小月/ }).waitFor();
+  await phone.page.clock.fastForward(60_000);
+  await inherited.waitFor({ state: "detached" });
+  await desktop.panel.getByRole("button", { name: /連結角色 小月/ }).click();
+  await desktop.panel.getByRole("button", { name: /解除連結 小月/ }).waitFor();
+  await phone.page.clock.fastForward(60_000);
+  await inherited.waitFor();
+  assert.equal(reads().length, 4);
+  assert.equal(phone.requests.length, 5); // One G- import, then only shared item reads.
+  assert.ok(phone.requests.every((entry) => !entry.includes(buyer.name) && !entry.includes(buyer.id)));
+  assert.deepEqual(await phone.saved(), original);
+  assert.equal(await phone.page.evaluate((key) => localStorage.getItem(key), accountsKey), null);
+  assert.deepEqual([...desktop.errors, ...phone.errors], []);
+});
+
+test("Global sharing pauses in the background and offline, retries errors and keeps the last good view", async (t) => {
+  const { page, remote, writes, errors } = await openStore(t);
+  const alt: Profile = { id: "Cloud002", name: "小月", store: "global", purchased: [], wishlist: [], updatedAt: 10 };
+  const ride = data.jp.items.find((item) => item.delivery === "account")!;
+  const saved = JSON.stringify({ version: 1, activeProfileId: alt.id, profiles: [alt] });
+  remote.set("/global/profiles/" + alt.id, alt);
+  await page.addInitScript((raw) => localStorage.setItem("ffxiv-global-profiles", raw), saved);
+  let reads = 0;
+  await page.route("**/global/shared/" + alt.id, (route) => {
+    const headers = { "access-control-allow-origin": base };
+    reads++;
+    if (reads === 3) return route.fulfill({ status: 503, headers, json: {} });
+    const linked = reads > 1 && reads < 5;
+    return route.fulfill({ headers, json: { linked, purchased: linked ? [ride.id] : [] } });
+  });
+  await page.clock.install({ time: new Date("2026-12-25T00:00:00Z") });
+  await page.goto(base + "/global/#jp");
+  await page.getByText("已同步", { exact: true }).waitFor();
+  await page.locator('[aria-controls="profile-panel"]').click();
+  const panel = page.locator("#profile-panel");
+  await panel.locator("summary").click();
+  await panel.locator("button:enabled").filter({ hasText: "啟用群組同步" }).waitFor();
+  const shared = page.locator("article").getByText("由「同帳號角色」共用", { exact: true });
+  const failure = panel.getByText(/無法更新共用商品/);
+  await page.clock.pauseAt(new Date("2026-12-25T00:00:15Z"));
+  await panel.getByRole("button", { name: "更新共用商品" }).click();
+  await shared.waitFor();
+  assert.equal(reads, 2);
+
+  const visibility = (visible: boolean) => page.evaluate((shown) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true, value: shown ? "visible" : "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, visible);
+  await visibility(false);
+  await page.clock.fastForward(180_000);
+  assert.equal(reads, 2);
+  await visibility(true);
+  await failure.waitFor();
+  assert.equal(reads, 3);
+  assert.ok(await shared.isVisible());
+  await page.clock.fastForward(60_000);
+  await failure.waitFor({ state: "detached" });
+  assert.equal(reads, 4);
+  await page.context().setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  await page.clock.fastForward(180_000);
+  assert.equal(reads, 4);
+  await page.context().setOffline(false);
+  await shared.waitFor({ state: "detached" });
+  assert.equal(reads, 5);
+  assert.deepEqual(writes, []);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles")), saved);
+  assert.deepEqual(errors, []);
+});
+
 test("cloud accounts support a private G- import, shared updates, A- management and unlinking", async (t) => {
   const ride = data.jp.items.find((item) => item.delivery === "account")!;
   const single = data.jp.items.find((item) => item.delivery === "character")!;
@@ -619,6 +730,7 @@ test("cloud accounts leave a migrated Global list private, even inside a local g
   const synced = { ...local, id: "Other001", name: "已上傳" };
   const device = cloudService([synced]);
   const { page, menu, panel, details, requests, errors } = await device(t, 390);
+  await page.clock.install();
   await page.addInitScript(({ raw, key, groups }) => {
     localStorage.setItem("ffxiv-global-profiles", raw);
     localStorage.setItem(key, groups);
@@ -631,11 +743,20 @@ test("cloud accounts leave a migrated Global list private, even inside a local g
   await menu.click();
   await details.click();
   assert.ok(await panel.getByText("啟用群組同步").isDisabled());
+  assert.equal(await panel.getByText("更新共用商品").count(), 0);
+  await page.clock.fastForward(120_000);
   assert.equal(requests.length, 0);
   await panel.getByRole("button", { name: synced.name, exact: true }).click();
   await page.getByText("已同步", { exact: true }).waitFor();
   assert.ok(await panel.getByText("啟用群組同步").isDisabled());
   assert.ok(requests.every((request) => !request.includes(local.id) && !request.includes("/accounts")));
+  await page.clock.fastForward(60_000);
+  await panel.getByRole("button", { name: local.name, exact: true }).click();
+  await page.getByText("僅存本機", { exact: true }).waitFor();
+  const before = requests.length;
+  await page.clock.fastForward(120_000);
+  assert.equal(requests.length, before);
+  assert.ok(requests.every((request) => !request.includes(local.id)));
   assert.deepEqual(errors, []);
 });
 
