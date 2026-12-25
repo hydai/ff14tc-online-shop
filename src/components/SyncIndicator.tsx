@@ -1,11 +1,9 @@
 "use client";
 
-import type { SyncStatus } from "@/hooks/useSync";
-
-export type StorageStatus = SyncStatus | "local" | "temporary";
+import type { SyncStatus } from "@/lib/profileStore";
 
 // `offline` also means "no active character, so nothing is synced", hence 未同步.
-const STATUS: Record<StorageStatus, { label: string; dot: string; text: string }> = {
+const STATUS: Record<SyncStatus, { label: string; dot: string; text: string }> = {
   local: {
     label: "僅存本機",
     dot: "bg-dim",
@@ -38,7 +36,7 @@ const STATUS: Record<StorageStatus, { label: string; dot: string; text: string }
   },
 };
 
-export default function SyncIndicator({ status }: { status: StorageStatus }) {
+export default function SyncIndicator({ status }: { status: SyncStatus }) {
   const { label, dot, text } = STATUS[status];
   return (
     <span

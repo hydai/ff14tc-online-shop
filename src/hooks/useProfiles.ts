@@ -1,45 +1,39 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
-import {
-  subscribe,
-  getProfiles,
-  getActiveProfileData,
-  createProfile as storeCreate,
-  switchProfile as storeSwitch,
-  deleteProfile as storeDelete,
-  renameProfile as storeRename,
-} from "@/lib/profileStore";
-import type { Profile } from "@/types";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { ProfileController } from "@/lib/profileStore";
+import type { Store } from "@/types";
 
-const EMPTY_PROFILES: Profile[] = [];
+const controllers = {
+  tc: new ProfileController("tc"),
+  global: new ProfileController("global"),
+};
 
-export function useProfiles() {
-  const profiles = useSyncExternalStore(subscribe, getProfiles, () => EMPTY_PROFILES);
-  const activeProfile = useSyncExternalStore(subscribe, getActiveProfileData, () => null);
+export function useProfiles(store: Store) {
+  const controller = controllers[store];
+  const { data, status } = useSyncExternalStore(
+    controller.subscribe, controller.getSnapshot, controller.getServerSnapshot,
+  );
 
-  const createProfile = useCallback((name: string) => {
-    return storeCreate(name);
-  }, []);
+  useEffect(() => {
+    controller.load();
+    const pull = () => void controller.pull();
+    const initialPull = setTimeout(pull, 0);
+    const reload = (event: StorageEvent) => {
+      if (event.key === controller.key || event.key === null) controller.load();
+    };
+    window.addEventListener("storage", reload);
+    window.addEventListener("focus", pull);
+    return () => {
+      clearTimeout(initialPull);
+      window.removeEventListener("storage", reload);
+      window.removeEventListener("focus", pull);
+      controller.flush();
+    };
+  }, [controller]);
 
-  const switchProfile = useCallback((id: string) => {
-    storeSwitch(id);
-  }, []);
-
-  const deleteProfile = useCallback((id: string) => {
-    storeDelete(id);
-  }, []);
-
-  const renameProfile = useCallback((id: string, name: string) => {
-    storeRename(id, name);
-  }, []);
-
-  return {
-    profiles,
-    activeProfile,
-    createProfile,
-    switchProfile,
-    deleteProfile,
-    renameProfile,
-  };
+  const activeProfile = data.profiles.find((profile) => profile.id === data.activeProfileId);
+  const purchased = useMemo(() => new Set(activeProfile?.purchased), [activeProfile]);
+  const wishlist = useMemo(() => new Set(activeProfile?.wishlist), [activeProfile]);
+  return { controller, data, activeProfile, purchased, wishlist, status };
 }

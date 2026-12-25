@@ -1,37 +1,15 @@
 "use client";
 
-import { useEffect } from "react";
 import data from "../../data/items.json";
-import Storefront from "@/components/Storefront";
-import ProfileManager from "@/components/ProfileManager";
+import ProfileStorefront from "@/components/ProfileStorefront";
 import { createTcCatalog } from "@/lib/items";
-import { usePurchased } from "@/hooks/usePurchased";
-import { useWishlist } from "@/hooks/useWishlist";
-import { init as initProfileStore } from "@/lib/profileStore";
-import { useSync } from "@/hooks/useSync";
 
 const catalog = createTcCatalog(data);
 
 export default function Home() {
-  useEffect(() => {
-    initProfileStore();
-  }, []);
-
-  const { purchased, toggle: togglePurchased } = usePurchased();
-  const { wishlist, toggle: toggleWishlist } = useWishlist();
-  const { syncStatus } = useSync();
-
   return (
     <div className="min-h-screen">
-      <Storefront
-        catalog={catalog}
-        purchased={purchased}
-        wishlist={wishlist}
-        onTogglePurchased={togglePurchased}
-        onToggleWishlist={toggleWishlist}
-        syncStatus={syncStatus}
-        headerControls={<ProfileManager />}
-      />
+      <ProfileStorefront catalog={catalog} />
 
       <footer className="shell pt-14 pb-11 text-xs leading-[1.8] text-dim">
         <div aria-hidden="true" className="mb-[18px] flex gap-1.5">

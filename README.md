@@ -11,6 +11,7 @@ Online Store catalogs. Track purchases and plan a wishlist.
 - Track purchased items with persistent local storage
 - View purchase progress with a visual progress bar
 - Switch between JPY and USD while retaining Global purchases, wishlist and filters
+- Manage separate characters, share codes and JSON backups for Taiwan and Global
 - See the delivery scope, regular price and any quoted sale price on Global products
 
 ## Tech Stack
@@ -100,13 +101,37 @@ or `onlinestore-img.finalfantasyxiv.com`. The repository stores URLs only.
 Prices and availability can change between snapshots. Each product links
 to the official store in the selected region.
 
-## Catalogs and offline tests
+## Store selection and profiles
 
-The root page loads only the Taiwan catalog. `createTcCatalog` keeps existing
-IDs, price history and character share codes compatible with earlier saves.
-The Global route loads the two Global catalogs and defaults to Japan. It saves
-one local purchase list and wishlist under `ffxiv-global-list-v1` in the browser.
-These lists are independent of TC characters and do not sync to the profile API.
+The store selector links to Taiwan, Japan and the US. Bookmark the URL to
+reopen that selection. The root page loads only the Taiwan catalog. The
+Global route defaults to Japan. Both Global regions use the same characters,
+and each character has its own purchases and wishlist. Changing regions
+updates the names, totals and official store links.
+
+| Store | Local storage | Share code | Worker endpoint | KV key |
+| --- | --- | --- | --- | --- |
+| Taiwan | `ffxiv-tc-profiles` | `Abcd1234` | `/profiles/Abcd1234` | `profile:Abcd1234` |
+| Global | `ffxiv-global-profiles` | `G-Abcd1234` | `/global/profiles/Abcd1234` | `global:profile:Abcd1234` |
+
+The two example codes identify independent profiles. Taiwan retains its
+original IDs and accepts untagged JSON backups. Global profiles include
+`"store": "global"` and use `global:` item IDs. Import a share code or JSON
+file from the matching store's character panel. Anyone with a share code
+can read and edit that character. Removing it from the panel removes the
+local copy only.
+
+New characters sync automatically. On first use, the browser migrates the
+previous `ffxiv-global-list-v1` list to a local Global character. The original
+list remains intact. That character stays local until the player selects
+**啟用雲端同步** in its panel. When storage is unavailable or unreadable,
+export a JSON backup before leaving the page.
+
+Deploy the updated Worker before publishing the static site. Both endpoints
+use the existing `TCSTORE` binding. No existing KV keys need to move. A missing
+Global endpoint never redirects a save to the Taiwan endpoint.
+
+## Catalogs and offline tests
 
 `createGlobalCatalog` accepts an in-memory snapshot for one language and
 currency. Each product needs its category membership resolved before import.
@@ -114,8 +139,9 @@ Global IDs use `global:<product ID>` across currencies. Store prices in integer
 minor units and pass a previous catalog of the same currency to retain history.
 An explicit sale price takes effect on the first observation.
 
-Run `npm test` to check the saved catalogs and exercise the importer with
-invented responses based on `scripts/fixtures/globalCatalog.ts`.
+Run `npm test` to check the saved catalogs, profile migrations, synchronization
+and Worker routes. Importer tests use invented responses based on
+`scripts/fixtures/globalCatalog.ts`. Worker tests use an in-memory KV substitute.
 
 After `npm run build`, run `npm run test:storefront` with Playwright Chromium
 installed, or set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome. This test

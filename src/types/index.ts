@@ -33,6 +33,7 @@ export type GlobalMarket = { store: "global" } & (
 );
 
 export type Market = { store: "tc"; lang: "zh-TW"; currency: "crystal" } | GlobalMarket;
+export type Store = Market["store"];
 
 export interface GlobalItem extends StoreItem {
   id: `global:${number}`;
@@ -44,7 +45,8 @@ export interface GlobalItem extends StoreItem {
 export type CatalogItem = StoreItem | GlobalItem;
 
 export interface Profile {
-  id: string;            // 8-char alphanumeric (share code)
+  id: string;            // 8-char alphanumeric ID within a store
+  store?: Store;         // Untagged profiles belong to TC
   name: string;          // Character name
   purchased: string[];   // Item IDs
   wishlist: string[];    // Item IDs
@@ -55,4 +57,5 @@ export interface ProfileStore {
   version: 1;
   activeProfileId: string | null;
   profiles: Profile[];
+  localOnlyId?: string;  // The migrated Global list stays private until opted in
 }

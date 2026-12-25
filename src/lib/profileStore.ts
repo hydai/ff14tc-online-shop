@@ -1,269 +1,216 @@
-import type { Profile, ProfileStore } from "@/types";
-import { generateId } from "./idGen";
+import type { Profile, ProfileStore, Store } from "@/types";
+import { emptyStore, migrateLists, newProfile, parseStore, storageKey } from "./profileStorage";
+import { validItems, validProfile } from "./profileSchema";
+import * as syncApi from "./syncApi";
 
-const STORAGE_KEY = "ffxiv-tc-profiles";
-const LEGACY_PURCHASED_KEY = "ffxiv-tc-purchased";
-const LEGACY_WISHLIST_KEY = "ffxiv-tc-wishlist";
+export type SyncStatus = "synced" | "syncing" | "error" | "offline" | "local" | "temporary";
 
-// --- State ---
+const DEBOUNCE_MS = 2000;
+const initial = { data: emptyStore(), status: "offline" as SyncStatus };
 
-let store: ProfileStore = {
-  version: 1,
-  activeProfileId: null,
-  profiles: [],
-};
+// Each storefront owns its snapshots, pending writes and active character.
+// A currency change never changes the store.
+export class ProfileController {
+  private snapshot = initial;
+  private listeners = new Set<() => void>();
+  private pending = new Map<string, ReturnType<typeof setTimeout>>();
+  private writing = new Set<string>();
+  private storage?: Pick<Storage, "getItem" | "setItem">;
+  readonly key: string;
 
-let purchasedSnapshot: Set<string> = new Set();
-let wishlistSnapshot: Set<string> = new Set();
-
-const listeners = new Set<() => void>();
-
-// --- Internal helpers ---
-
-function notify() {
-  for (const listener of listeners) listener();
-}
-
-function persist() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-}
-
-function updateSnapshots() {
-  const profile = getActiveProfile();
-  purchasedSnapshot = profile ? new Set(profile.purchased) : new Set();
-  wishlistSnapshot = profile ? new Set(profile.wishlist) : new Set();
-}
-
-function getActiveProfile(): Profile | null {
-  if (!store.activeProfileId) return null;
-  return store.profiles.find((p) => p.id === store.activeProfileId) ?? null;
-}
-
-function ensureActiveProfile(): Profile {
-  let profile = getActiveProfile();
-  if (!profile) {
-    profile = {
-      id: generateId(),
-      name: "光之戰士",
-      purchased: [],
-      wishlist: [],
-      updatedAt: Date.now(),
-    };
-    store.profiles.push(profile);
-    store.activeProfileId = profile.id;
+  constructor(readonly store: Store, private api: Pick<typeof syncApi, "getProfile" | "putProfile"> = syncApi) {
+    this.key = storageKey(store);
   }
-  return profile;
-}
 
-function touchActiveProfile() {
-  const profile = getActiveProfile();
-  if (profile) profile.updatedAt = Date.now();
-}
+  getSnapshot = () => this.snapshot;
+  getServerSnapshot = () => initial;
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
 
-// --- Init + Migration ---
+  private get data() { return this.snapshot.data; }
+  private find(id: string | null) { return this.data.profiles.find((p) => p.id === id); }
+  get active() { return this.find(this.data.activeProfileId); }
 
-let initialized = false;
+  private publish(data: ProfileStore, status: SyncStatus) {
+    if (!this.storage) status = "temporary";
+    else if (data.localOnlyId === data.activeProfileId) status = "local";
+    this.snapshot = { data, status };
+    for (const notify of this.listeners) notify();
+  }
 
-export function init() {
-  if (initialized) return;
-  initialized = true;
+  private save(data: ProfileStore, status = this.snapshot.status) {
+    try {
+      this.storage?.setItem(this.key, JSON.stringify(data));
+    } catch {
+      this.storage = undefined;
+    }
+    this.publish(data, status);
+  }
 
-  if (typeof window === "undefined") return;
+  // Re-read on mount or a storage event from another tab. A broken or blocked
+  // save is never replaced by an empty one or uploaded to the profile API.
+  load(storage?: Pick<Storage, "getItem" | "setItem">) {
+    if (this.snapshot.status === "temporary") return;
+    try {
+      this.storage = storage ?? window.localStorage;
+      const raw = this.storage.getItem(this.key);
+      if (raw === null) {
+        this.save(migrateLists(this.store, this.storage), "offline");
+      } else if (raw !== JSON.stringify(this.data)) {
+        const next = parseStore(this.store, raw);
+        // The tab that made the latest edit owns its upload. Keep unrelated
+        // characters' queued writes when only the active selection changes.
+        for (const id of this.pending.keys()) {
+          const updated = next.profiles.find((p) => p.id === id);
+          if (JSON.stringify(updated) !== JSON.stringify(this.find(id))) this.cancel(id);
+        }
+        this.publish(next, "offline");
+      }
+    } catch {
+      this.storage = undefined;
+      this.publish(this.data, "temporary");
+    }
+  }
 
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as ProfileStore;
-      store = parsed;
-      updateSnapshots();
-      notify();
+  private replace(profile: Profile, activate = false, status = this.snapshot.status) {
+    const profiles = this.find(profile.id)
+      ? this.data.profiles.map((p) => p.id === profile.id ? profile : p)
+      : [...this.data.profiles, profile];
+    this.save({ ...this.data, profiles, activeProfileId: activate ? profile.id : this.data.activeProfileId }, status);
+  }
+
+  private edit(profile: Profile, activate = false) {
+    this.replace(profile, activate);
+    this.schedule(profile.id);
+  }
+
+  toggle(field: "purchased" | "wishlist", id: string) {
+    if (!validItems(this.store, [id])) return;
+    const profile = this.active ?? newProfile(this.store, "光之戰士");
+    const items = new Set(profile[field]);
+    if (items.has(id)) items.delete(id);
+    else items.add(id);
+    this.edit({ ...profile, [field]: [...items], updatedAt: Math.max(Date.now(), profile.updatedAt + 1) }, true);
+  }
+
+  createProfile(name: string) {
+    this.edit(newProfile(this.store, name), true);
+  }
+
+  switchProfile(id: string) {
+    if (!this.find(id) || this.data.activeProfileId === id) return;
+    this.save({ ...this.data, activeProfileId: id }, "offline");
+    void this.pull();
+  }
+
+  deleteProfile(id: string) {
+    this.cancel(id);
+    const profiles = this.data.profiles.filter((p) => p.id !== id);
+    const next = { ...this.data, profiles };
+    if (next.localOnlyId === id) delete next.localOnlyId;
+    const changed = next.activeProfileId === id;
+    if (changed) next.activeProfileId = profiles[0]?.id ?? null;
+    this.save(next, changed ? "offline" : this.snapshot.status);
+    if (changed) void this.pull();
+  }
+
+  renameProfile(id: string, name: string) {
+    const profile = this.find(id);
+    if (profile && profile.name !== name) {
+      this.edit({ ...profile, name, updatedAt: Math.max(Date.now(), profile.updatedAt + 1) });
+    }
+  }
+
+  importProfile(input: unknown, fromCloud = false) {
+    if (!validProfile(this.store, input)) return false;
+    const current = this.find(input.id);
+    if (current && current.updatedAt >= input.updatedAt) {
+      this.switchProfile(current.id);
+      return true;
+    }
+    this.cancel(input.id);
+    this.replace(input, true, fromCloud ? "synced" : "offline");
+    // A JSON backup may be older than a save on another device.
+    if (!fromCloud) void this.pull();
+    return true;
+  }
+
+  enableSync() {
+    const id = this.data.localOnlyId;
+    if (!id || this.data.activeProfileId !== id || !this.storage) return;
+    const next = { ...this.data };
+    delete next.localOnlyId;
+    this.save(next, "syncing");
+    this.schedule(id);
+  }
+
+  private canSync(id: string) {
+    return this.storage && id !== this.data.localOnlyId;
+  }
+
+  private statusFor(profile: Profile, status: SyncStatus) {
+    if (this.active === profile) this.publish(this.data, status);
+  }
+
+  private cancel(id: string) {
+    clearTimeout(this.pending.get(id));
+    this.pending.delete(id);
+  }
+
+  private schedule(id: string) {
+    if (!this.canSync(id)) return;
+    if (this.active?.id === id) this.publish(this.data, "syncing");
+    clearTimeout(this.pending.get(id));
+    this.pending.set(id, setTimeout(() => void this.push(id), DEBOUNCE_MS));
+  }
+
+  // A route change can happen before the debounce expires. Send the captured
+  // profile ID, even if the user has already switched characters.
+  flush() {
+    for (const id of this.pending.keys()) void this.push(id);
+  }
+
+  private async push(id: string) {
+    clearTimeout(this.pending.get(id));
+    if (this.writing.has(id)) return;
+    this.pending.delete(id);
+    const profile = this.find(id);
+    if (!profile || !this.canSync(id)) return;
+    this.writing.add(id);
+    try {
+      const ok = await this.api.putProfile(this.store, profile);
+      this.statusFor(profile, ok ? "synced" : "error");
+    } catch {
+      this.statusFor(profile, "error");
+    } finally {
+      this.writing.delete(id);
+      if (this.pending.has(id)) void this.push(id);
+    }
+  }
+
+  async pull() {
+    const profile = this.active;
+    if (!profile || !this.canSync(profile.id)) return;
+    if (this.pending.has(profile.id) || this.writing.has(profile.id)) {
+      this.statusFor(profile, "syncing");
       return;
     }
-  } catch {
-    // Corrupted data — fall through to migration
-  }
-
-  // Migration: read legacy keys
-  let legacyPurchased: string[] = [];
-  let legacyWishlist: string[] = [];
-
-  try {
-    const rawP = localStorage.getItem(LEGACY_PURCHASED_KEY);
-    if (rawP) legacyPurchased = JSON.parse(rawP);
-  } catch {}
-
-  try {
-    const rawW = localStorage.getItem(LEGACY_WISHLIST_KEY);
-    if (rawW) legacyWishlist = JSON.parse(rawW);
-  } catch {}
-
-  if (legacyPurchased.length > 0 || legacyWishlist.length > 0) {
-    const profile: Profile = {
-      id: generateId(),
-      name: "我的角色",
-      purchased: legacyPurchased,
-      wishlist: legacyWishlist,
-      updatedAt: Date.now(),
-    };
-    store = {
-      version: 1,
-      activeProfileId: profile.id,
-      profiles: [profile],
-    };
-  }
-  // Legacy keys are NOT deleted (safety net)
-
-  persist();
-  updateSnapshots();
-  notify();
-}
-
-// --- Subscribe (useSyncExternalStore) ---
-
-export function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-// --- Purchased ---
-
-export function getPurchasedSnapshot(): Set<string> {
-  return purchasedSnapshot;
-}
-
-export function togglePurchased(id: string) {
-  const profile = ensureActiveProfile();
-
-  const set = new Set(profile.purchased);
-  if (set.has(id)) {
-    set.delete(id);
-  } else {
-    set.add(id);
-  }
-  profile.purchased = Array.from(set);
-  touchActiveProfile();
-  persist();
-  updateSnapshots();
-  notify();
-}
-
-// --- Wishlist ---
-
-export function getWishlistSnapshot(): Set<string> {
-  return wishlistSnapshot;
-}
-
-export function toggleWishlist(id: string) {
-  const profile = ensureActiveProfile();
-
-  const set = new Set(profile.wishlist);
-  if (set.has(id)) {
-    set.delete(id);
-  } else {
-    set.add(id);
-  }
-  profile.wishlist = Array.from(set);
-  touchActiveProfile();
-  persist();
-  updateSnapshots();
-  notify();
-}
-
-// --- Profile CRUD ---
-
-export function getProfiles(): Profile[] {
-  return store.profiles;
-}
-
-export function getActiveProfileData(): Profile | null {
-  return getActiveProfile();
-}
-
-export function getActiveProfileId(): string | null {
-  return store.activeProfileId;
-}
-
-export function createProfile(name: string): Profile {
-  const profile: Profile = {
-    id: generateId(),
-    name,
-    purchased: [],
-    wishlist: [],
-    updatedAt: Date.now(),
-  };
-  store.profiles.push(profile);
-  store.activeProfileId = profile.id;
-  persist();
-  updateSnapshots();
-  notify();
-  return profile;
-}
-
-export function switchProfile(id: string) {
-  if (!store.profiles.some((p) => p.id === id)) return;
-  store.activeProfileId = id;
-  persist();
-  updateSnapshots();
-  notify();
-}
-
-export function deleteProfile(id: string) {
-  store.profiles = store.profiles.filter((p) => p.id !== id);
-  if (store.activeProfileId === id) {
-    store.activeProfileId = store.profiles[0]?.id ?? null;
-  }
-  persist();
-  updateSnapshots();
-  notify();
-}
-
-export function renameProfile(id: string, name: string) {
-  const profile = store.profiles.find((p) => p.id === id);
-  if (!profile) return;
-  profile.name = name;
-  profile.updatedAt = Date.now();
-  persist();
-  notify();
-}
-
-// --- Sync support ---
-
-export function mergeFromRemote(remote: Profile) {
-  const idx = store.profiles.findIndex((p) => p.id === remote.id);
-  if (idx >= 0) {
-    if (remote.updatedAt > store.profiles[idx].updatedAt) {
-      store.profiles[idx] = remote;
+    this.statusFor(profile, "syncing");
+    try {
+      const remote = await this.api.getProfile(this.store, profile.id);
+      // A late response cannot resurrect a deleted character or replace a local edit.
+      if (this.active !== profile) return;
+      if (remote && remote.updatedAt > profile.updatedAt) {
+        this.replace(remote, false, "synced");
+      } else if (!remote || profile.updatedAt > remote.updatedAt) {
+        this.schedule(profile.id);
+      } else {
+        this.statusFor(profile, "synced");
+      }
+    } catch {
+      this.statusFor(profile, "error");
     }
-  } else {
-    store.profiles.push(remote);
   }
-  persist();
-  updateSnapshots();
-  notify();
-}
-
-export function addImportedProfile(profile: Profile, setActive = false) {
-  const copy = { ...profile, purchased: [...profile.purchased], wishlist: [...profile.wishlist] };
-  const idx = store.profiles.findIndex((p) => p.id === copy.id);
-  if (idx >= 0) {
-    if (copy.updatedAt > store.profiles[idx].updatedAt) {
-      store.profiles[idx] = copy;
-    }
-  } else {
-    store.profiles.push(copy);
-  }
-  if (setActive) {
-    store.activeProfileId = copy.id;
-  }
-  persist();
-  updateSnapshots();
-  notify();
-}
-
-// --- Export ---
-
-export function exportActiveProfile(): Profile | null {
-  return getActiveProfile() ? { ...getActiveProfile()! } : null;
 }

@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import worker from "../src/index.ts";
+
+test("the Worker keeps the old TC key and isolates Global reads, writes and deletes", async () => {
+  const id = "Twin0001";
+  const tc = { id, name: "TC", purchased: ["C01"], wishlist: [], updatedAt: 1 };
+  const global = { ...tc, store: "global", purchased: ["global:2"] };
+  const values = new Map([[`profile:${id}`, JSON.stringify(tc)]]);
+  const env = {
+    TCSTORE: {
+      get: async (key) => values.get(key) ?? null,
+      put: async (key, value) => values.set(key, value),
+      delete: async (key) => values.delete(key),
+    },
+  };
+  const request = (method, path, body) => worker.fetch(new Request("https://worker.test" + path, {
+    method, body: JSON.stringify(body),
+  }), env);
+  const a = "/profiles/" + id;
+  const b = "/global/profiles/" + id;
+  assert.equal((await request("OPTIONS", b)).status, 204);
+  assert.equal((await request("GET", b)).status, 404);
+  assert.equal((await request("PUT", b, global)).status, 200);
+  assert.equal((await request("PUT", a, global)).status, 400);
+  assert.equal((await request("PUT", b, tc)).status, 400);
+  assert.equal((await request("PUT", b, { ...global, id: "Other000" })).status, 400);
+  assert.equal((await request("PUT", b, { ...global, wishlist: tc.purchased })).status, 400);
+  assert.equal((await request("PUT", a, { ...tc, purchased: global.purchased })).status, 400);
+  assert.deepEqual(await (await request("GET", a)).json(), tc);
+  assert.deepEqual(await (await request("GET", b)).json(), global);
+  assert.equal((await request("DELETE", b)).status, 200);
+  assert.equal((await request("GET", b)).status, 404);
+  assert.deepEqual(await (await request("GET", a)).json(), tc);
+  assert.equal((await request("DELETE", a)).status, 200);
+  assert.ok(!values.has(`profile:${id}`));
+});

@@ -1,12 +1,12 @@
 "use client";
 
 import type { ReactNode } from "react";
-import Link from "next/link";
+import type { SyncStatus } from "@/lib/profileStore";
 import type { Market } from "@/types";
 import { currencyLabel, formatAmount } from "@/lib/priceUtils";
 import { CrystalIcon, HeartIcon } from "./icons";
 import ProgressHud from "./ProgressHud";
-import SyncIndicator, { type StorageStatus } from "./SyncIndicator";
+import SyncIndicator from "./SyncIndicator";
 
 interface HeaderProps {
   market: Market;
@@ -15,7 +15,7 @@ interface HeaderProps {
   total: number;
   wishlistCount: number;
   wishlistTotalCost: number;
-  syncStatus: StorageStatus;
+  syncStatus: SyncStatus;
 }
 
 export default function Header({
@@ -35,20 +35,11 @@ export default function Header({
             </span>
             <span className="tracking-[0.04em]">清單</span>
           </h1>
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-x-3 desk:flex-col desk:items-start">
-              <span className="font-display text-[15px] font-extrabold tracking-[0.12em] text-mist">
-                {tc ? "FFXIV TC" : "FFXIV GLOBAL"}
-              </span>
-              <SyncIndicator status={syncStatus} />
-            </div>
-            <Link
-              href={tc ? "/global/" : "/"}
-              prefetch={false}
-              className="inline-flex min-h-11 items-center text-sm font-bold text-aether-text hover:underline"
-            >
-              {tc ? "前往國際服" : "回繁中服"}
-            </Link>
+          <div className="flex items-center gap-x-3 desk:flex-col desk:items-start">
+            <span className="font-display text-[15px] font-extrabold tracking-[0.12em] text-mist">
+              {tc ? "FFXIV TC" : "FFXIV GLOBAL"}
+            </span>
+            <SyncIndicator status={syncStatus} />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 sm:gap-x-4">

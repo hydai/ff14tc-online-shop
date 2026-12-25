@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import type { StorageStatus } from "@/components/SyncIndicator";
+import type { SyncStatus } from "@/lib/profileStore";
+import StoreSwitcher from "@/components/StoreSwitcher";
 import { countTracked, wishlistTotal, type Catalog } from "@/lib/items";
 import { getCategoryCounts, getSaleSummary } from "@/lib/catalogStats";
 import { isOnSale } from "@/lib/priceUtils";
@@ -21,7 +22,7 @@ interface BrowserProps {
 }
 
 interface StorefrontProps extends BrowserProps {
-  syncStatus: StorageStatus;
+  syncStatus: SyncStatus;
   headerControls?: ReactNode;
 }
 
@@ -109,6 +110,7 @@ function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onTog
 
   return (
     <main className="shell flex flex-col gap-[18px] pt-6">
+      <StoreSwitcher market={market} crawledAt={catalog.crawledAt} />
       <div className="flex flex-wrap items-center gap-3">
         <SearchBar value={search} onChange={setSearch} />
         <Switch
@@ -124,15 +126,6 @@ function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onTog
           tone="gold"
         />
       </div>
-
-      {market.store === "global" && (
-        <p className="text-sm text-mist">
-          <time dateTime={catalog.crawledAt}>
-            {new Date(catalog.crawledAt).toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei" })}
-          </time>
-          {" "}更新，價格與優惠以官網為準。
-        </p>
-      )}
 
       {saleSummary && (
         <SaleBanner

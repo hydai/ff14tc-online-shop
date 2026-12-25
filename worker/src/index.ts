@@ -1,19 +1,11 @@
+import { validProfile } from "../../src/lib/profileSchema";
+
 interface Env {
   TCSTORE: KVNamespace;
 }
 
-interface Profile {
-  id: string;
-  name: string;
-  purchased: string[];
-  wishlist: string[];
-  updatedAt: number;
-}
-
 const CORS_ORIGIN = "https://tc-shop.ff14.tw";
-const ID_PATTERN = /^[A-Za-z0-9]{8}$/;
 const MAX_BODY_SIZE = 100 * 1024; // 100KB
-const MAX_NAME_LENGTH = 50;
 const RATE_LIMIT_MAX = 300;
 const RATE_LIMIT_WINDOW = 60; // seconds
 
@@ -49,19 +41,6 @@ async function checkRateLimit(ip: string, kv: KVNamespace): Promise<boolean> {
   return true;
 }
 
-function validateProfile(data: unknown): data is Profile {
-  if (!data || typeof data !== "object") return false;
-  const obj = data as Record<string, unknown>;
-
-  if (typeof obj.id !== "string" || !ID_PATTERN.test(obj.id)) return false;
-  if (typeof obj.name !== "string" || obj.name.length === 0 || obj.name.length > MAX_NAME_LENGTH) return false;
-  if (!Array.isArray(obj.purchased) || !obj.purchased.every((v: unknown) => typeof v === "string")) return false;
-  if (!Array.isArray(obj.wishlist) || !obj.wishlist.every((v: unknown) => typeof v === "string")) return false;
-  if (typeof obj.updatedAt !== "number") return false;
-
-  return true;
-}
-
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -78,14 +57,15 @@ export default {
       return jsonResponse({ error: "Rate limit exceeded" }, 429);
     }
 
-    // Route matching: /profiles/:id
-    const match = url.pathname.match(/^\/profiles\/([A-Za-z0-9]{8})$/);
+    // Preserve the original TC route and keys, even for identical raw IDs.
+    const match = url.pathname.match(/^\/(global\/)?profiles\/([A-Za-z0-9]{8})$/);
     if (!match) {
       return jsonResponse({ error: "Not found" }, 404);
     }
 
-    const profileId = match[1];
-    const kvKey = `profile:${profileId}`;
+    const store = match[1] ? "global" : "tc";
+    const profileId = match[2];
+    const kvKey = store === "global" ? `global:profile:${profileId}` : `profile:${profileId}`;
 
     switch (request.method) {
       case "GET": {
@@ -93,7 +73,11 @@ export default {
         if (!raw) {
           return jsonResponse({ error: "Profile not found" }, 404);
         }
-        return jsonResponse(JSON.parse(raw), 200);
+        const profile: unknown = JSON.parse(raw);
+        if (!validProfile(store, profile) || profile.id !== profileId) {
+          return jsonResponse({ error: "Invalid stored profile" }, 500);
+        }
+        return jsonResponse(profile, 200);
       }
 
       case "PUT": {
@@ -110,7 +94,7 @@ export default {
           return jsonResponse({ error: "Invalid JSON" }, 400);
         }
 
-        if (!validateProfile(body)) {
+        if (!validProfile(store, body)) {
           return jsonResponse({ error: "Invalid profile data" }, 400);
         }
 
