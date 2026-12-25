@@ -113,9 +113,9 @@ has no dashboard usage view. Its account-specific limits remain unverified.
 
 ## Verification and rollout
 
-The [stable binding](https://developers.cloudflare.com/changelog/post/2025-09-19-ratelimit-workers-ga/)
-works with the locked Wrangler 4.61.1, Workers types 4.20260130.0 and the
-existing compatibility date 2025-01-29 for basic `limit({ key })` calls.
+The initial [stable binding](https://developers.cloudflare.com/changelog/post/2025-09-19-ratelimit-workers-ga/)
+checks verified `limit({ key })` with Wrangler 4.61.1, Workers types
+4.20260130.0 and compatibility date 2025-01-29.
 Both temporary configurations passed [binding type generation](https://developers.cloudflare.com/workers/languages/typescript/),
 the Worker TypeScript check and [Wrangler dry-run packaging](https://developers.cloudflare.com/workers/wrangler/commands/workers/).
 Miniflare 4.20260128.0 ran the bundled handlers with an instrumented in-memory
@@ -124,6 +124,11 @@ independent scopes, preflight, CORS and zero KV work on rejected writes.
 Removing the native bindings produced 503 while the first-stage Taiwan
 route continued serving its fixture. These checks do not model real edge
 locations or guarantee production quota availability.
+
+After upgrading to Wrangler 4.177.0 and Workers types 5.20261223.1, we
+regenerated the binding declarations and repeated the type check, dry run
+and [Taiwan upgrade test](../../scripts/tcUpgrade.browser.ts). All passed
+with the same compatibility date, KV namespace and Global rate limit.
 
 1. Recheck the [production preflight](2026-12-25-global-store-acceptance.md#production-preflight)
    before release. Compare the live Worker name, compatibility date and
