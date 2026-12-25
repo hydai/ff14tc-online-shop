@@ -11,6 +11,7 @@
     "lint": "eslint",
     "crawl": "npx tsx scripts/crawl.ts",
     "crawl:global": "tsx scripts/crawl-global.ts",
+    "mapping:report": "tsx scripts/productMapping.ts",
     "test": "tsx --test scripts/*.test.ts src/lib/*.test.ts worker/test/*.test.js",
     "test:storefront": "tsx --test scripts/storefront.browser.ts"
   },

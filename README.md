@@ -102,6 +102,25 @@ or `onlinestore-img.finalfantasyxiv.com`. The repository stores URLs only.
 Prices and availability can change between snapshots. Each product links
 to the official store in the selected region.
 
+### Taiwan and Global product names
+
+The [trilingual CSV](docs/product-mapping.csv) lists the reviewed Taiwan
+products alongside their Japanese and English names. The
+[ID pairs](data/product-mapping.json) link a full Taiwan `item.id` to one
+Global product ID shared by Japan and the US. A sale can change the Taiwan
+listing URL, and different products can share a short code such as `P0003`.
+The storefronts do not load this table. It has no effect on prices, purchases,
+wishlists, characters or share codes.
+
+After refreshing either catalog, run `npm run mapping:report` to regenerate
+the CSV offline and list new Taiwan IDs. Compare all three names, category,
+edition, bundle contents and quantity before adding a pair. Record uncertain
+matches or missing singles in the [review queue](data/product-mapping-review.json)
+with candidate IDs and a reason. Leave the candidate list empty when there
+is no suitable listing. Only confirmed pairs fill the translation columns.
+After editing either JSON file, regenerate the CSV, inspect the diff and
+run `npm test`. Commit the mapping, review queue and report together.
+
 ## Global language and prices
 
 The Global language menu offers Traditional Chinese, Japanese and English.
