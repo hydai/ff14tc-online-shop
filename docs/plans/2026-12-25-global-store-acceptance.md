@@ -25,6 +25,29 @@ export with intercepted requests and synthetic profiles.
   with a long character name, a full wishlist and the US region selected.
   The catalog, comparison and group panel fit in all three languages.
 
+## Taiwan Worker upgrade
+
+The local [upgrade test](../../scripts/tcUpgrade.browser.ts) passed in Chrome.
+It rebuilt the [Taiwan Pages release](https://github.com/hydai/ff14tc-online-shop/commit/cdc596222be4860bd79f0b79492321af58d164f0)
+from Git. Both Worker configurations named the same script and `TCSTORE`
+namespace. The test ran their handlers against Wrangler's temporary local
+bindings with remote access disabled.
+
+- A Taiwan tab saved purchases and a wishlist through the old handler,
+  exported a JSON backup and stayed open while the handler changed.
+  The new handler accepted the original cross-origin PUT preflight.
+- A separate phone-sized browser context imported the eight-character
+  code. A third context restored the backup alongside an existing
+  character and exported an identical file, byte for byte.
+- The open Taiwan tab and a current Global tab edited characters with
+  identical IDs. Their local profiles and KV records stayed separate.
+  Refocusing each Taiwan device brought in the other device's edits.
+  The old handler could still read the final Taiwan record.
+
+The backup matched the cloud version when restored. This check covers
+sequential edits to one Taiwan character. It does not measure production
+KV propagation or resolve conflicting writes from two devices.
+
 ## Worker and release order
 
 Wrangler's dry run included both `TCSTORE` and `GLOBAL_LIMITER`. In a local

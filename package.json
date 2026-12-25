@@ -14,7 +14,8 @@
     "account:products": "tsx scripts/accountProducts.ts",
     "mapping:report": "tsx scripts/productMapping.ts",
     "test": "tsx --test scripts/*.test.ts src/lib/*.test.ts worker/test/*.test.js",
-    "test:storefront": "tsx --test scripts/storefront.browser.ts"
+    "test:storefront": "tsx --test scripts/storefront.browser.ts",
+    "test:tc-upgrade": "tsx --test scripts/tcUpgrade.browser.ts"
   },
   "dependencies": {
     "next": "16.1.6",

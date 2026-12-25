@@ -322,6 +322,18 @@ character and exports its original backup format. Both pull requests and
 Pages builds run the unit and browser suites. A failure stops Pages before
 the artifact upload.
 
+### Rehearse a Worker upgrade with the previous Taiwan site
+
+Run `npm run test:tc-upgrade` locally after `npm run build` and
+`npm ci --prefix worker`. Use the same Playwright browser as above. The
+[upgrade test](scripts/tcUpgrade.browser.ts) needs Git history containing
+`cdc5962`, the Taiwan-only Pages release, and `tar`. It builds that release
+in a temporary directory, keeps its tab open and switches from the old
+Worker handler to the current one. Both handlers share temporary local
+KV. Browser requests are intercepted and remote bindings are disabled.
+See the [acceptance record](docs/plans/2026-12-25-global-store-acceptance.md#taiwan-worker-upgrade)
+for the scenarios and limits of this check.
+
 ## Project Structure
 
 ```
