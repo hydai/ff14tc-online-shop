@@ -28,8 +28,7 @@ function jsonResponse(data: unknown, status: number): Response {
   });
 }
 
-async function checkRateLimit(ip: string, kv: KVNamespace): Promise<boolean> {
-  const key = `ratelimit:${ip}`;
+async function checkRateLimit(key: string, kv: KVNamespace): Promise<boolean> {
   const raw = await kv.get(key);
   const count = raw ? parseInt(raw, 10) : 0;
 
@@ -50,9 +49,10 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders() });
     }
 
-    // Rate limiting
+    // Keep the original TC counter and its current window independent of Global traffic.
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
-    const allowed = await checkRateLimit(ip, env.TCSTORE);
+    const prefix = url.pathname.startsWith("/global/") ? "global:" : "";
+    const allowed = await checkRateLimit(`${prefix}ratelimit:${ip}`, env.TCSTORE);
     if (!allowed) {
       return jsonResponse({ error: "Rate limit exceeded" }, 429);
     }

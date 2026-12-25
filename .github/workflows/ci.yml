@@ -28,6 +28,10 @@ jobs:
 
       - run: npm run build
 
+      - run: npx playwright install --with-deps --only-shell chromium
+
+      - run: npm run test:storefront
+
   lint:
     name: Lint
     runs-on: ubuntu-latest

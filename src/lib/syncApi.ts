@@ -17,12 +17,14 @@ export async function getProfile(store: Store, id: string): Promise<Profile | nu
   return profile;
 }
 
-export async function putProfile(store: Store, profile: Profile): Promise<boolean> {
+export async function putProfile(store: Store, profile: Profile, keepalive = false): Promise<boolean> {
   if (!validProfile(store, profile)) throw new Error("Invalid profile");
+  const body = JSON.stringify(profile);
   const res = await fetch(endpoint(store, profile.id), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(profile),
+    body,
+    keepalive: keepalive && new Blob([body]).size <= 64 * 1024,
   });
   return res.ok;
 }

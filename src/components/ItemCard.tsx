@@ -1,15 +1,13 @@
 "use client";
 
 import { useStoreLanguage } from "./StoreLanguage";
-import { RegionalPrices } from "./PriceComparison";
-import type { Quotes } from "@/lib/regionalPrices";
 import type { CatalogItem, Market } from "@/types";
 import { currencyLabel, formatAmount, getComparisonPrice, getPriceBadgeLabel, isOnSale } from "@/lib/priceUtils";
 import { CheckIcon, CrystalIcon, ExternalLinkIcon, HeartIcon } from "./icons";
 
 interface ItemCardProps {
   item: CatalogItem;
-  pair?: Quotes;
+  compare: boolean;
   rate: number | null;
   market: Market;
   purchased: boolean;
@@ -21,8 +19,9 @@ interface ItemCardProps {
 // The square inside a card button while the button is off.
 const SQUARE_OFF = "border-parchment/30 bg-night/72 text-parchment";
 
-export default function ItemCard({ item, market, pair, rate, purchased, isWishlisted, onToggle, onToggleWishlist }: ItemCardProps) {
-  const { text } = useStoreLanguage();
+export default function ItemCard({ item, market, compare, rate, purchased, isWishlisted, onToggle, onToggleWishlist }: ItemCardProps) {
+  const { text, comparison } = useStoreLanguage();
+  const pair = compare ? comparison?.quotes.get(item.id) : undefined;
   const dropped = isOnSale(item);
   const badgeLabel = getPriceBadgeLabel(item);
   const reference = getComparisonPrice(item);
@@ -116,8 +115,8 @@ export default function ItemCard({ item, market, pair, rate, purchased, isWishli
             {item.delivery === "account" ? text.account : text.character}
           </span>
         )}
-        {pair ? (
-          <RegionalPrices pair={pair} currency={market.currency} rate={rate} />
+        {pair && comparison ? (
+          <comparison.RegionalPrices pair={pair} currency={market.currency} rate={rate} />
         ) : (
           <>
             <h3

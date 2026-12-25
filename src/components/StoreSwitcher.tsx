@@ -1,7 +1,9 @@
 import Link from "next/link";
-import type { Market } from "@/types";
+import { useEffect, useRef, useState } from "react";
+import type { GlobalMarket } from "@/types";
 import type { Language } from "@/lib/storeText";
 import { useStoreLanguage } from "./StoreLanguage";
+import { ChevronIcon } from "./icons";
 
 const options = [
   { label: "tc", currency: "crystal", unit: "TC", path: "/" },
@@ -9,7 +11,66 @@ const options = [
   { label: "us", currency: "USD", unit: "USD", path: "#us" },
 ] as const;
 
-export default function StoreSwitcher({ market, crawledAt }: { market: Market; crawledAt: string }) {
+// Use the existing TC header label so the search bar and product grid stay put.
+// Only mount the links after an explicit request to change stores.
+export function TaiwanStoreMenu() {
+  const { text } = useStoreLanguage();
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function closeOutside(event: Event) {
+      if (!menu.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
+    };
+  }, [open]);
+
+  return (
+    <div ref={menu} className="sm:relative" onKeyDown={(event) => {
+      if (open && event.key === "Escape") {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    }}>
+      <button
+        ref={trigger}
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? "tc-store-menu" : undefined}
+        aria-label={`FFXIV TC · ${text.selector}`}
+        onClick={() => setOpen(!open)}
+        className="-my-3 -mr-3 flex cursor-pointer items-center gap-0.5 py-3 font-display text-[15px] font-extrabold tracking-[0.12em] text-mist hover:text-gold"
+      >
+        FFXIV TC
+        <ChevronIcon className={`size-2.5 text-gold ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <nav id="tc-store-menu" aria-label={text.selector}
+          className="absolute inset-x-[clamp(16px,3vw,40px)] top-full z-50 mt-3 border-2 border-gold/22 bg-panel p-2 shadow-panel sm:inset-x-auto sm:left-0 sm:w-52">
+          {options.map(({ label, currency, unit, path }) => {
+            const title = <>{text[label]}<span className="font-display text-base">{unit}</span></>;
+            const style = "flex min-h-11 items-center justify-between px-3 text-sm font-bold";
+            return currency === "crystal"
+              ? <button key={label} type="button" aria-current="page"
+                  className={`${style} w-full cursor-pointer bg-gold text-gold-ink`}
+                  onClick={() => { setOpen(false); trigger.current?.focus(); }}>{title}</button>
+              : <Link key={label} href={`/global/${path}`} prefetch={false}
+                  className={`${style} hover:bg-panel-hover hover:text-gold`}>{title}</Link>;
+          })}
+        </nav>
+      )}
+    </div>
+  );
+}
+
+export default function StoreSwitcher({ market, crawledAt }: { market: GlobalMarket; crawledAt: string }) {
   const { language, text, changeLanguage } = useStoreLanguage();
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -25,11 +86,10 @@ export default function StoreSwitcher({ market, crawledAt }: { market: Market; c
           };
           const title = <>{text[label]}<span className="font-display text-base leading-none">{unit}</span></>;
           // Keep the current filters and profile mounted across Global regions.
-          if (market.store === "global" && currency !== "crystal") {
+          if (currency !== "crystal") {
             return <a key={currency} href={path} {...props}>{title}</a>;
           }
-          const href = currency === "crystal" ? "/" : `/global/${path}`;
-          return <Link key={currency} href={href} prefetch={false} {...props}>{title}</Link>;
+          return <Link key={currency} href={path} prefetch={false} {...props}>{title}</Link>;
         })}
       </nav>
       {changeLanguage && (
@@ -46,14 +106,12 @@ export default function StoreSwitcher({ market, crawledAt }: { market: Market; c
           </select>
         </label>
       )}
-      {market.store === "global" && (
-        <p className="text-xs text-mist max-sm:flex-1 sm:text-[13px]">
-          <time dateTime={crawledAt}>
-            {new Date(crawledAt).toLocaleDateString(language, { timeZone: "Asia/Taipei" })}
-          </time>
-          {" "}{text.date}
-        </p>
-      )}
+      <p className="text-xs text-mist max-sm:flex-1 sm:text-[13px]">
+        <time dateTime={crawledAt}>
+          {new Date(crawledAt).toLocaleDateString(language, { timeZone: "Asia/Taipei" })}
+        </time>
+        {" "}{text.date}
+      </p>
     </div>
   );
 }

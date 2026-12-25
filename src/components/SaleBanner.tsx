@@ -19,12 +19,12 @@ export default function SaleBanner({ summary, snapshot, active, onToggle }: Sale
         snapshot ? "max-sm:gap-x-2 max-sm:pl-3" : ""
       }`}
     >
-      <div className={`flex flex-wrap items-baseline gap-x-2 gap-y-1.5 sm:gap-x-4 ${snapshot ? "max-sm:flex-col" : ""}`}>
-        <span className="font-display text-[30px] leading-none font-black sm:text-[38px]">
+      <div className={`flex flex-wrap items-baseline gap-x-4 gap-y-1.5 ${snapshot ? "max-sm:flex-col max-sm:gap-x-2" : ""}`}>
+        <span className={`font-display text-[38px] leading-none font-black ${snapshot ? "max-sm:text-[30px]" : ""}`}>
           {summary.figure}
         </span>
         {/* `normal`, as in the design mockup: Tailwind's 1.5 would add 1.5px to the banner once it wraps. */}
-        <span className="text-base leading-[normal] font-black sm:text-[19px]">
+        <span className={`text-[19px] leading-[normal] font-black ${snapshot ? "max-sm:text-base" : ""}`}>
           {snapshot ? text.onSale(summary.count.toLocaleString("en-US")) : `${summary.count.toLocaleString("en-US")} 件商品降價中`}
         </span>
       </div>

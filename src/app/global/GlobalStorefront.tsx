@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import ProfileStorefront from "@/components/ProfileStorefront";
+import { createComparison } from "@/components/PriceComparison";
 import { StoreLanguageContext } from "@/components/StoreLanguage";
 import { indexQuotes, localizeCatalog, type GlobalCatalogs } from "@/lib/regionalPrices";
 import { zhTW, type Language } from "@/lib/storeText";
@@ -11,6 +12,7 @@ import { ja } from "./ja";
 
 const catalogs = data as GlobalCatalogs;
 const quotes = indexQuotes(catalogs);
+const comparison = createComparison(quotes);
 const texts = { "zh-TW": zhTW, en, ja };
 const key = "ffxiv-global-language";
 
@@ -65,7 +67,7 @@ export default function GlobalStorefront() {
   }
 
   return (
-    <StoreLanguageContext value={{ text, language, changeLanguage, quotes }}>
+    <StoreLanguageContext value={{ text, language, changeLanguage, comparison }}>
       <div lang={language}>
         <ProfileStorefront catalog={catalog} />
       </div>

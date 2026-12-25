@@ -1,14 +1,12 @@
 "use client";
 
 import { useStoreLanguage } from "./StoreLanguage";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SyncStatus } from "@/lib/profileStore";
 import StoreSwitcher from "@/components/StoreSwitcher";
 import { countTracked, wishlistTotal, type Catalog } from "@/lib/items";
 import { getCategoryCounts, getSaleSummary } from "@/lib/catalogStats";
 import { isOnSale } from "@/lib/priceUtils";
-import { matchesName, normalizeSearch, parseRate } from "@/lib/regionalPrices";
-import { ComparisonSummary } from "./PriceComparison";
 import Header from "@/components/Header";
 import SearchBar from "@/components/SearchBar";
 import Switch from "@/components/Switch";
@@ -51,9 +49,10 @@ export default function Storefront({ syncStatus, headerControls, ...browser }: S
   );
 }
 
-function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onToggleWishlist }: BrowserProps) {
+// A sync indicator update should not render every product card again.
+const CatalogBrowser = memo(function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onToggleWishlist }: BrowserProps) {
   const { items, categories, market } = catalog;
-  const { text, quotes } = useStoreLanguage();
+  const { text, comparison } = useStoreLanguage();
   const saleSummary = useMemo(() => getSaleSummary(items, text.upTo), [items, text]);
   const categoryCounts = useMemo(() => getCategoryCounts(items), [items]);
   const [search, setSearch] = useState("");
@@ -90,12 +89,10 @@ function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onTog
   };
 
   const filtered = useMemo(() => {
-    const query = quotes ? normalizeSearch(search) : search.toLowerCase();
+    const matchesGlobalName = comparison?.nameFilter(search);
+    const query = search.toLowerCase();
     return items.filter((item) => {
-      if (query) {
-        const pair = quotes?.get(item.id);
-        if (pair ? !matchesName(pair, query) : !item.name.toLowerCase().includes(query)) return false;
-      }
+      if (query && !(matchesGlobalName ? matchesGlobalName(item.id) : item.name.toLowerCase().includes(query))) return false;
       if (selectedMain && item.mainCategoryId !== selectedMain) {
         return false;
       }
@@ -113,12 +110,12 @@ function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onTog
       }
       return true;
     });
-  }, [items, quotes, search, selectedMain, selectedSub, hidePurchased, showWishlistOnly, showSaleOnly, purchased, wishlist]);
+  }, [items, comparison, search, selectedMain, selectedSub, hidePurchased, showWishlistOnly, showSaleOnly, purchased, wishlist]);
 
   return (
     <main className="shell flex flex-col gap-[18px] pt-6">
-      <StoreSwitcher market={market} crawledAt={catalog.crawledAt} />
-      <div className={quotes
+      {market.store === "global" && <StoreSwitcher market={market} crawledAt={catalog.crawledAt} />}
+      <div className={comparison
         ? "grid grid-cols-3 items-center gap-1.5 sm:flex sm:flex-wrap sm:gap-3"
         : "flex flex-wrap items-center gap-3"}>
         <SearchBar value={search} onChange={setSearch} />
@@ -134,11 +131,11 @@ function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onTog
           onChange={setShowWishlistOnly}
           tone="gold"
         />
-        {quotes && <Switch label={text.compare} checked={compare} onChange={setCompare} tone="gold" />}
+        {comparison && <Switch label={text.compare} checked={compare} onChange={setCompare} tone="gold" />}
       </div>
 
-      {quotes && compare && (
-        <ComparisonSummary quotes={quotes} wishlist={wishlist} rateText={rateText} onRateChange={setRateText} />
+      {comparison && compare && (
+        <comparison.ComparisonSummary quotes={comparison.quotes} wishlist={wishlist} rateText={rateText} onRateChange={setRateText} />
       )}
 
       {saleSummary && (
@@ -173,7 +170,7 @@ function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onTog
       <ItemGrid
         items={filtered}
         compare={compare}
-        rate={parseRate(rateText)}
+        rate={comparison?.parseRate(rateText) ?? null}
         market={market}
         purchased={purchased}
         wishlist={wishlist}
@@ -183,4 +180,4 @@ function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onTog
       />
     </main>
   );
-}
+});

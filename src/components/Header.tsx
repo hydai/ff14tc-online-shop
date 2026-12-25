@@ -8,6 +8,7 @@ import { currencyLabel, formatAmount } from "@/lib/priceUtils";
 import { CrystalIcon, HeartIcon } from "./icons";
 import ProgressHud from "./ProgressHud";
 import SyncIndicator from "./SyncIndicator";
+import { TaiwanStoreMenu } from "./StoreSwitcher";
 
 interface HeaderProps {
   market: Market;
@@ -26,8 +27,8 @@ export default function Header({
   const tc = market.store === "tc";
   return (
     <header className="relative z-40 border-b-[3px] border-gold bg-night-deep desk:sticky desk:top-0">
-      <div className="shell flex flex-wrap items-center justify-between gap-x-4 gap-y-3 py-4">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div className={`shell flex flex-wrap items-center justify-between py-4 ${tc ? "gap-x-7 gap-y-4" : "gap-x-4 gap-y-3"}`}>
+        <div className={`flex flex-wrap items-center ${tc ? "gap-x-[18px] gap-y-2.5" : "gap-x-4 gap-y-1"}`}>
           <h1 className={`flex items-center gap-3 leading-[1.1] font-black ${
             language === "en" ? "text-[clamp(18px,5.6vw,22px)]" : "text-[26px]"
           }`}>
@@ -39,17 +40,19 @@ export default function Header({
             </span>
             <span className="tracking-[0.04em]">{text.list}</span>
           </h1>
-          <div className="flex items-center gap-x-3 desk:flex-col desk:items-start">
-            <span className="font-display text-[15px] font-extrabold tracking-[0.12em] text-mist">
-              {tc ? "FFXIV TC" : "FFXIV GLOBAL"}
-            </span>
+          <div className={tc ? "contents" : "flex items-center gap-x-3 desk:flex-col desk:items-start"}>
+            {tc ? <TaiwanStoreMenu /> : (
+              <span className="font-display text-[15px] font-extrabold tracking-[0.12em] text-mist">
+                FFXIV GLOBAL
+              </span>
+            )}
             <SyncIndicator status={syncStatus} />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 sm:gap-x-4">
+        <div className={`flex flex-wrap items-center ${tc ? "gap-x-[22px] gap-y-3.5" : "gap-x-2.5 gap-y-3 sm:gap-x-4"}`}>
           <ProgressHud purchased={purchased} total={total} />
           {/* 44px outer height, level with the profile button. */}
-          <div className="flex h-11 items-center gap-1.5 border-2 border-gold/22 bg-panel px-2 sm:gap-2 sm:px-3.5">
+          <div className={`flex h-11 items-center border-2 border-gold/22 bg-panel ${tc ? "gap-2 px-3.5" : "gap-1.5 px-2 sm:gap-2 sm:px-3.5"}`}>
             {/* Fill only; the cards draw the same heart with an outline. */}
             <HeartIcon filled className="size-4 stroke-0 text-gold" />
             <span className="text-[13px] font-bold text-mist">

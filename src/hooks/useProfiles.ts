@@ -18,17 +18,20 @@ export function useProfiles(store: Store) {
   useEffect(() => {
     controller.load();
     const pull = () => void controller.pull();
+    const pageHidden = () => controller.leave(true);
     const initialPull = setTimeout(pull, 0);
     const reload = (event: StorageEvent) => {
       if (event.key === controller.key || event.key === null) controller.load();
     };
     window.addEventListener("storage", reload);
     window.addEventListener("focus", pull);
+    window.addEventListener("pagehide", pageHidden);
     return () => {
       clearTimeout(initialPull);
       window.removeEventListener("storage", reload);
       window.removeEventListener("focus", pull);
-      controller.flush();
+      window.removeEventListener("pagehide", pageHidden);
+      controller.leave();
     };
   }, [controller]);
 

@@ -9,7 +9,7 @@ interface SearchBarProps {
 }
 
 export default function SearchBar({ value, onChange }: SearchBarProps) {
-  const { text, quotes } = useStoreLanguage();
+  const { text, comparison } = useStoreLanguage();
   return (
     <label className="col-span-full flex h-[52px] flex-[1_1_320px] items-center gap-3 border-2 border-gold/22 bg-panel px-4 hover:border-gold">
       <SearchIcon className="size-[18px] text-gold" />
@@ -17,7 +17,7 @@ export default function SearchBar({ value, onChange }: SearchBarProps) {
       <input
         type="text"
         aria-label={text.search}
-        placeholder={`${quotes ? text.bilingual : text.search}…`}
+        placeholder={`${comparison ? text.bilingual : text.search}…`}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="min-w-0 flex-1 bg-transparent px-0.5 text-base font-bold text-parchment"

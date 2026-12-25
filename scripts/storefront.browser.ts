@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { chromium } from "playwright";
@@ -18,10 +19,12 @@ async function openStore(t: TestContext, width = 390) {
   const errors: string[] = [];
   const writes: Profile[] = [];
   const reads: string[] = [];
+  const requests = new Set<string>();
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route("**/*", (route) => {
     const request = route.request();
     const url = new URL(request.url());
+    requests.add(url.href);
     if (/^\/(global\/)?profiles\//.test(url.pathname)) {
       const headers = {
         "access-control-allow-origin": base,
@@ -47,8 +50,114 @@ async function openStore(t: TestContext, width = 390) {
     const path = join("out", url.pathname, url.pathname.endsWith("/") ? "index.html" : "");
     return route.fulfill({ path });
   });
-  return { page, remote, writes, reads, errors };
+  return { page, remote, writes, reads, errors, requests };
 }
+
+test("TC opens an existing multi-character save without fetching Global assets or changing its data", async (t) => {
+  const { page, requests, remote, reads, writes, errors } = await openStore(t);
+  const [owned, wished, other] = tc.items;
+  const current = { id: "Player01", name: "繁中光戰", purchased: [owned.id], wishlist: [wished.id], updatedAt: 10 };
+  const legacy = { ...current, id: "Player02", name: "舊".repeat(55), wishlist: [other.id] };
+  const saved = JSON.stringify({ version: 1, activeProfileId: current.id, profiles: [legacy, current] });
+  const cloud = "/profiles/" + current.id;
+  remote.set(cloud, current);
+  await page.addInitScript((raw) => {
+    localStorage.setItem("ffxiv-tc-profiles", raw);
+    localStorage.setItem("ffxiv-global-language", "ja");
+    localStorage.setItem("ffxiv-global-profiles", "unreadable");
+    localStorage.setItem("ffxiv-tc-purchased", '["old"]');
+  }, saved);
+  await page.goto(base);
+  await page.getByText("已同步", { exact: true }).waitFor();
+  assert.equal(await page.title(), "FFXIV 水晶商城清單");
+  assert.equal(await page.locator("main > :first-child input").getAttribute("placeholder"), "搜尋商品名稱…");
+  assert.equal(await page.locator("main [role=switch]").count(), 2);
+  assert.equal(await page.locator('a[href*="/global/"], select').count(), 0);
+  const cards = page.locator("article");
+  assert.deepEqual(await cards.locator("h3").allTextContents(), tc.items.map((item) => item.name));
+  await cards.first().getByLabel(/^取消已購買/).waitFor();
+  assert.equal(await cards.first().locator("a").getAttribute("href"), owned.detailUrl);
+  const header = page.locator("header");
+  assert.ok((await header.textContent())?.includes("願望 1 件" + wished.price.toLocaleString("en-US") + "水晶"));
+  await page.getByRole("switch", { name: "只看願望清單" }).click();
+  await cards.getByLabel(/^移出願望清單/).waitFor();
+  assert.equal(await cards.locator("h3").innerText(), wished.name);
+  const search = page.getByLabel("搜尋商品名稱", { exact: true });
+  await search.fill("no-such-TC-item-000");
+  await page.getByRole("button", { name: "清除所有篩選" }).click();
+  assert.equal(await cards.count(), tc.items.length);
+  assert.ok(await page.locator("main p").evaluate((node) => node === document.activeElement));
+  const selector = header.getByRole("button", { name: /FFXIV TC/ });
+  await selector.click();
+  await page.locator('#tc-store-menu a[href="/global/#jp"]').focus();
+  await page.keyboard.press("Escape");
+  assert.ok(await selector.evaluate((node) => node === document.activeElement));
+  assert.equal(await selector.getAttribute("aria-expanded"), "false");
+  const panel = page.locator("#profile-panel");
+  await page.locator('[aria-controls="profile-panel"]').click();
+  assert.equal(await panel.locator("code").innerText(), current.id);
+  await panel.getByLabel("分享碼").fill("G-" + current.id);
+  assert.ok(await panel.getByRole("button", { name: "匯入", exact: true }).isDisabled());
+  await panel.getByText(legacy.name).click();
+  await panel.getByText(/將名稱改為/).waitFor();
+  assert.equal(await panel.locator("code").count(), 0);
+  const downloading = page.waitForEvent("download");
+  await panel.getByText("匯出 JSON").click();
+  const download = await downloading;
+  assert.deepEqual(JSON.parse(readFileSync(await download.path(), "utf8")), legacy);
+  await panel.getByText(current.name, { exact: true }).click();
+  await page.getByText("已同步", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-tc-profiles")), saved);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-tc-purchased")), '["old"]');
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles")), "unreadable");
+  assert.deepEqual(reads, [cloud, cloud]);
+  assert.deepEqual(writes, []);
+  for (const url of requests) {
+    assert.doesNotMatch(url, /\/global\/|finalfantasyxiv\.com/);
+    const { pathname } = new URL(url);
+    if (pathname.endsWith(".js")) {
+      const script = readFileSync(join("out", pathname));
+      for (const marker of ["onlinestore-img.finalfantasyxiv.com", "ffxiv-global-language", "invalid-rate"]) {
+        assert.equal(script.includes(marker), false, `Unexpected Global content in TC script: ${marker}`);
+      }
+    }
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("TC imports an old backup, accepts an eight-character code and saves in the original format", async (t) => {
+  const { page, remote, writes, errors } = await openStore(t, 1264);
+  const backup = { id: "Player01", name: "光戰", purchased: [], wishlist: [tc.items[0].id], updatedAt: 10 };
+  const other = { ...backup, id: "Player02", name: "小光", wishlist: [] };
+  remote.set("/profiles/" + backup.id, backup);
+  remote.set("/profiles/" + other.id, other);
+  await page.goto(base);
+  await page.waitForFunction(() => localStorage.getItem("ffxiv-tc-profiles") !== null);
+  const menu = page.locator('[aria-controls="profile-panel"]');
+  const panel = page.locator("#profile-panel");
+  await menu.click();
+  await panel.locator("input[type=file]").setInputFiles({
+    name: "profile.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await panel.getByText(backup.id, { exact: true }).waitFor();
+  await panel.getByLabel("分享碼").fill(other.id);
+  await panel.getByRole("button", { name: "匯入", exact: true }).click();
+  await panel.getByText(other.id, { exact: true }).waitFor();
+  await menu.click();
+  await page.locator("article").first().getByLabel(/^標記已購買/).click();
+  await page.getByText("已同步", { exact: true }).waitFor();
+  assert.equal(writes.length, 1);
+  const edited = { ...other, updatedAt: writes[0].updatedAt, purchased: [tc.items[0].id] };
+  assert.deepEqual(remote.get("/profiles/" + other.id), edited);
+  await page.reload();
+  await page.getByText("已同步", { exact: true }).waitFor();
+  await page.locator("article").first().getByLabel(/^取消已購買/).waitFor();
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("ffxiv-tc-profiles")!)), {
+    version: 1, activeProfileId: other.id, profiles: [backup, edited],
+  });
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles")), null);
+  assert.deepEqual(errors, []);
+});
 
 test("switching stores flushes pending edits to separate APIs and retains Global region filters", async (t) => {
   const { page, remote, writes, errors } = await openStore(t);
@@ -64,6 +173,7 @@ test("switching stores flushes pending edits to separate APIs and retains Global
   const profile = JSON.parse(tcSave).profiles[0];
   assert.deepEqual(profile.purchased, [tc.items[0].id]);
   // Leave before the two-second debounce expires.
+  await page.getByRole("button", { name: /FFXIV TC/ }).click();
   await page.locator('a[href="/global/#jp"]').click();
   const jpCard = cards.filter({ has: page.locator(`a[href="${jp.detailUrl}"]`) });
   await jpCard.getByLabel(/^加入願望清單/).click();
@@ -86,6 +196,7 @@ test("switching stores flushes pending edits to separate APIs and retains Global
   assert.ok((await page.locator("header").textContent())?.includes((us.price / 100).toFixed(2) + "USD"));
   await page.locator('nav[aria-label="商城版本"] a[href="/"]').click();
   await page.locator('article h3:not([lang])').first().waitFor();
+  await page.getByRole("button", { name: /FFXIV TC/ }).click();
   await page.locator('a[href="/global/#us"]').click();
   await page.locator('article h3[lang="en-us"]').first().waitFor();
   await page.getByRole("switch", { name: "只看願望清單" }).click();

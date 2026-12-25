@@ -19,12 +19,29 @@ export function validItems(store: Store, value: unknown): value is string[] {
   );
 }
 
-export function validProfile(store: Store, value: unknown): value is Profile {
+function hasProfileFields(store: Store, value: unknown): value is Profile {
   if (!value || typeof value !== "object") return false;
   const p = value as Partial<Profile>;
   return (p.store === store || (store === "tc" && p.store === undefined)) &&
-    typeof p.id === "string" && ID.test(p.id) &&
-    typeof p.name === "string" && p.name.length > 0 && p.name.length <= 50 &&
+    typeof p.id === "string" && typeof p.name === "string" &&
     validItems(store, p.purchased) && validItems(store, p.wishlist) &&
     typeof p.updatedAt === "number" && Number.isFinite(p.updatedAt);
+}
+
+export function hasSyncIdentity(profile: Profile) {
+  return ID.test(profile.id) && profile.name.length > 0 && profile.name.length <= 50;
+}
+
+export function validProfile(store: Store, value: unknown): value is Profile {
+  return hasProfileFields(store, value) && hasSyncIdentity(value);
+}
+
+// The original TC editor allowed long names. Its JSON importer also accepted
+// empty names and local IDs. Keep them verbatim without relaxing either API.
+export function validLocalProfile(store: Store, value: unknown): value is Profile {
+  if (!hasProfileFields(store, value)) return false;
+  if (store === "tc" && value.store === undefined) {
+    return !value.id.startsWith("global:") && !parseCode("global", value.id);
+  }
+  return hasSyncIdentity(value);
 }

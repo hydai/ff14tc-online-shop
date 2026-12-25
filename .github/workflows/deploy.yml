@@ -27,7 +27,13 @@ jobs:
 
       - run: npm ci
 
+      - run: npm test
+
       - run: npm run build
+
+      - run: npx playwright install --with-deps --only-shell chromium
+
+      - run: npm run test:storefront
 
       - uses: actions/upload-pages-artifact@v3
         with:

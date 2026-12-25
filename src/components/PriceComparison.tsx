@@ -1,7 +1,10 @@
 "use client";
 
 import { startTransition, useMemo } from "react";
-import { approximateYen, parseRate, wishlistPrices, type QuoteIndex, type Quotes } from "@/lib/regionalPrices";
+import {
+  approximateYen, matchesName, normalizeSearch, parseRate, wishlistPrices,
+  type QuoteIndex, type Quotes,
+} from "@/lib/regionalPrices";
 import { formatAmount, getPriceBadgeLabel } from "@/lib/priceUtils";
 import type { Market } from "@/types";
 import { ExternalLinkIcon } from "./icons";
@@ -11,6 +14,18 @@ const markets = [
   { key: "jp", currency: "JPY", lang: "ja-jp" },
   { key: "us", currency: "USD", lang: "en-us" },
 ] as const;
+
+// The Global route supplies these capabilities. Taiwan doesn't need to load
+// the regional price index, currency calculator or bilingual search code.
+export function createComparison(quotes: QuoteIndex) {
+  return {
+    quotes, ComparisonSummary, RegionalPrices, parseRate,
+    nameFilter(search: string) {
+      const query = normalizeSearch(search);
+      return (id: string) => !query || matchesName(quotes.get(id) ?? {}, query);
+    },
+  };
+}
 
 interface SummaryProps {
   quotes: QuoteIndex;

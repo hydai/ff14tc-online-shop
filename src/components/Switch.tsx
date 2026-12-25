@@ -16,7 +16,7 @@ const TRACK_ON = {
 } as const;
 
 export default function Switch({ label, checked, onChange, tone }: SwitchProps) {
-  const { quotes } = useStoreLanguage();
+  const { comparison } = useStoreLanguage();
   return (
     <button
       type="button"
@@ -24,7 +24,7 @@ export default function Switch({ label, checked, onChange, tone }: SwitchProps) 
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={`inline-flex h-[52px] cursor-pointer items-center gap-2.5 border-2 border-gold/22 bg-panel px-4 text-sm font-bold text-parchment hover:border-gold ${
-        quotes ? "max-sm:h-16 max-sm:flex-col max-sm:justify-center max-sm:gap-1 max-sm:px-0.5 max-sm:text-xs" : ""
+        comparison ? "max-sm:h-16 max-sm:flex-col max-sm:justify-center max-sm:gap-1 max-sm:px-0.5 max-sm:text-xs" : ""
       }`}
     >
       {/* The visible label is the accessible name, so the track stays out of the tree. */}

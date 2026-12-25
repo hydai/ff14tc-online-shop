@@ -1,6 +1,6 @@
 import type { Profile, ProfileStore, Store } from "@/types";
 import { emptyStore, migrateLists, newProfile, parseStore, storageKey } from "./profileStorage";
-import { validItems, validProfile } from "./profileSchema";
+import { hasSyncIdentity, validItems, validLocalProfile } from "./profileSchema";
 import * as syncApi from "./syncApi";
 
 export type SyncStatus = "synced" | "syncing" | "error" | "offline" | "local" | "temporary";
@@ -16,6 +16,8 @@ export class ProfileController {
   private pending = new Map<string, ReturnType<typeof setTimeout>>();
   private writing = new Set<string>();
   private storage?: Pick<Storage, "getItem" | "setItem">;
+  private lastRaw?: string | null;
+  private visit = 0;
   readonly key: string;
 
   constructor(readonly store: Store, private api: Pick<typeof syncApi, "getProfile" | "putProfile"> = syncApi) {
@@ -34,15 +36,20 @@ export class ProfileController {
   get active() { return this.find(this.data.activeProfileId); }
 
   private publish(data: ProfileStore, status: SyncStatus) {
+    const active = data.profiles.find((p) => p.id === data.activeProfileId);
     if (!this.storage) status = "temporary";
-    else if (data.localOnlyId === data.activeProfileId) status = "local";
+    else if (active && (data.localOnlyId === active.id || !hasSyncIdentity(active))) status = "local";
     this.snapshot = { data, status };
     for (const notify of this.listeners) notify();
   }
 
   private save(data: ProfileStore, status = this.snapshot.status) {
     try {
-      this.storage?.setItem(this.key, JSON.stringify(data));
+      if (this.storage) {
+        const raw = JSON.stringify(data);
+        this.storage.setItem(this.key, raw);
+        this.lastRaw = raw;
+      }
     } catch {
       this.storage = undefined;
     }
@@ -56,22 +63,30 @@ export class ProfileController {
     try {
       this.storage = storage ?? window.localStorage;
       const raw = this.storage.getItem(this.key);
-      if (raw === null) {
+      if (raw === this.lastRaw) return;
+      if (raw === null && this.lastRaw === undefined) {
         this.save(migrateLists(this.store, this.storage), "offline");
-      } else if (raw !== JSON.stringify(this.data)) {
-        const next = parseStore(this.store, raw);
-        // The tab that made the latest edit owns its upload. Keep unrelated
-        // characters' queued writes when only the active selection changes.
-        for (const id of this.pending.keys()) {
-          const updated = next.profiles.find((p) => p.id === id);
-          if (JSON.stringify(updated) !== JSON.stringify(this.find(id))) this.cancel(id);
-        }
-        this.publish(next, "offline");
+        return;
       }
+      const next = raw === null ? emptyStore() : parseStore(this.store, raw);
+      this.lastRaw = raw;
+      // The tab that made the latest edit owns its upload. Keep unrelated
+      // characters' queued writes when only the active selection changes.
+      for (const id of this.pending.keys()) {
+        const updated = next.profiles.find((p) => p.id === id);
+        if (JSON.stringify(updated) !== JSON.stringify(this.find(id))) this.cancel(id);
+      }
+      this.publish(next, "offline");
     } catch {
       this.storage = undefined;
       this.publish(this.data, "temporary");
     }
+  }
+
+  // A click may be replayed during hydration before the mount effect runs.
+  // Storage events can also arrive after an input, timer or network response.
+  private refresh() {
+    if (this.storage || typeof window !== "undefined") this.load(this.storage);
   }
 
   private replace(profile: Profile, activate = false, status = this.snapshot.status) {
@@ -88,24 +103,33 @@ export class ProfileController {
 
   toggle(field: "purchased" | "wishlist", id: string, defaultName = "光之戰士") {
     if (!validItems(this.store, [id])) return;
+    const shown = this.data.activeProfileId;
+    const wasChecked = this.active?.[field].includes(id) ?? false;
+    this.refresh();
+    if (shown !== this.data.activeProfileId) return;
     const profile = this.active ?? newProfile(this.store, defaultName);
     const items = new Set(profile[field]);
-    if (items.has(id)) items.delete(id);
+    // Another tab may have just made the exact change requested by this click.
+    if (items.has(id) !== wasChecked) return;
+    if (wasChecked) items.delete(id);
     else items.add(id);
     this.edit({ ...profile, [field]: [...items], updatedAt: Math.max(Date.now(), profile.updatedAt + 1) }, true);
   }
 
   createProfile(name: string) {
+    this.refresh();
     this.edit(newProfile(this.store, name), true);
   }
 
   switchProfile(id: string) {
+    this.refresh();
     if (!this.find(id) || this.data.activeProfileId === id) return;
     this.save({ ...this.data, activeProfileId: id }, "offline");
     void this.pull();
   }
 
   deleteProfile(id: string) {
+    this.refresh();
     this.cancel(id);
     const profiles = this.data.profiles.filter((p) => p.id !== id);
     const next = { ...this.data, profiles };
@@ -117,6 +141,7 @@ export class ProfileController {
   }
 
   renameProfile(id: string, name: string) {
+    this.refresh();
     const profile = this.find(id);
     if (profile && profile.name !== name) {
       this.edit({ ...profile, name, updatedAt: Math.max(Date.now(), profile.updatedAt + 1) });
@@ -124,7 +149,8 @@ export class ProfileController {
   }
 
   importProfile(input: unknown, fromCloud = false) {
-    if (!validProfile(this.store, input)) return false;
+    if (!validLocalProfile(this.store, input) || (fromCloud && !hasSyncIdentity(input))) return false;
+    this.refresh();
     const current = this.find(input.id);
     if (current && current.updatedAt >= input.updatedAt) {
       this.switchProfile(current.id);
@@ -133,13 +159,14 @@ export class ProfileController {
     this.cancel(input.id);
     this.replace(input, true, fromCloud ? "synced" : "offline");
     // A JSON backup may be older than a save on another device.
-    if (!fromCloud) void this.pull();
+    if (!fromCloud) void this.pull({ uploadIfNewer: true });
     return true;
   }
 
   enableSync() {
     const id = this.data.localOnlyId;
-    if (!id || this.data.activeProfileId !== id || !this.storage) return;
+    this.refresh();
+    if (!id || this.data.localOnlyId !== id || this.data.activeProfileId !== id || !this.storage) return;
     const next = { ...this.data };
     delete next.localOnlyId;
     this.save(next, "syncing");
@@ -147,7 +174,8 @@ export class ProfileController {
   }
 
   private canSync(id: string) {
-    return this.storage && id !== this.data.localOnlyId;
+    const profile = this.find(id);
+    return this.storage && profile && id !== this.data.localOnlyId && hasSyncIdentity(profile);
   }
 
   private statusFor(profile: Profile, status: SyncStatus) {
@@ -168,19 +196,25 @@ export class ProfileController {
 
   // A route change can happen before the debounce expires. Send the captured
   // profile ID, even if the user has already switched characters.
-  flush() {
-    for (const id of this.pending.keys()) void this.push(id);
+  flush(keepalive = false) {
+    for (const id of this.pending.keys()) void this.push(id, keepalive);
   }
 
-  private async push(id: string) {
+  leave(keepalive = false) {
+    this.visit++;
+    this.flush(keepalive);
+  }
+
+  private async push(id: string, keepalive = false) {
     clearTimeout(this.pending.get(id));
     if (this.writing.has(id)) return;
-    this.pending.delete(id);
+    this.refresh();
+    if (!this.pending.delete(id)) return;
     const profile = this.find(id);
     if (!profile || !this.canSync(id)) return;
     this.writing.add(id);
     try {
-      const ok = await this.api.putProfile(this.store, profile);
+      const ok = await this.api.putProfile(this.store, profile, keepalive);
       this.statusFor(profile, ok ? "synced" : "error");
     } catch {
       this.statusFor(profile, "error");
@@ -190,7 +224,8 @@ export class ProfileController {
     }
   }
 
-  async pull() {
+  async pull({ uploadIfNewer = false } = {}) {
+    const visit = this.visit;
     const profile = this.active;
     if (!profile || !this.canSync(profile.id)) return;
     if (this.pending.has(profile.id) || this.writing.has(profile.id)) {
@@ -200,17 +235,22 @@ export class ProfileController {
     this.statusFor(profile, "syncing");
     try {
       const remote = await this.api.getProfile(this.store, profile.id);
+      if (visit !== this.visit) return;
+      this.refresh();
       // A late response cannot resurrect a deleted character or replace a local edit.
-      if (this.active !== profile) return;
+      if (this.active !== profile || !this.storage) return;
       if (remote && remote.updatedAt > profile.updatedAt) {
         this.replace(remote, false, "synced");
       } else if (!remote || profile.updatedAt > remote.updatedAt) {
-        this.schedule(profile.id);
+        // Opening the original TC site never uploaded an existing local save.
+        // A missing record or stale read alone is insufficient reason to write.
+        if (this.store === "global" || uploadIfNewer) this.schedule(profile.id);
+        else this.statusFor(profile, "offline");
       } else {
         this.statusFor(profile, "synced");
       }
     } catch {
-      this.statusFor(profile, "error");
+      if (visit === this.visit) this.statusFor(profile, "error");
     }
   }
 }

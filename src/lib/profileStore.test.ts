@@ -49,6 +49,94 @@ test("TC share codes and untagged backups remain TC even when empty", () => {
   assert.ok(!validProfile("global", { ...global, purchased: ["global:0"] }));
 });
 
+test("old TC local names and imported IDs cannot hide other characters or leak into sync", async () => {
+  const legacy = [
+    { ...tc, id: "Long0001", name: "光".repeat(51) },
+    { ...tc, id: "None0001", name: "" },
+    { ...tc, id: "old-local-id", name: "舊版匯入" },
+  ];
+  const profiles = [tc, ...legacy];
+  const raw = JSON.stringify({ version: 1, activeProfileId: id, profiles }, null, 2);
+  const remote = api();
+  const c = new ProfileController("tc", remote);
+  const local = storage({ [c.key]: raw });
+  c.load(local);
+  assert.deepEqual(c.active, tc);
+  assert.equal(local.getItem(c.key), raw);
+  c.toggle("wishlist", "C02");
+  c.flush();
+  assert.deepEqual(remote.calls, [["tc", c.active]]);
+  for (const p of legacy) {
+    assert.ok(!validProfile("tc", { ...p }));
+    assert.ok(!validProfile("global", { ...p, store: "global", purchased: [] }));
+    c.switchProfile(p.id);
+    await c.pull();
+    assert.deepEqual(c.active, p);
+    c.toggle("wishlist", "C03");
+    c.flush();
+    assert.equal(c.getSnapshot().status, "local");
+    const restored = new ProfileController("tc", remote);
+    restored.load(storage());
+    assert.ok(restored.importProfile(c.active));
+    assert.deepEqual(restored.active, c.active);
+    assert.equal(restored.getSnapshot().status, "local");
+  }
+  assert.deepEqual(remote.reads, []);
+  assert.equal(remote.calls.length, 1);
+  const reloaded = new ProfileController("tc", remote);
+  reloaded.load(local);
+  assert.deepEqual(reloaded.getSnapshot().data.profiles.map((p) => p.name), profiles.map((p) => p.name));
+  reloaded.switchProfile(legacy[0].id);
+  reloaded.renameProfile(legacy[0].id, "小光");
+  reloaded.flush();
+  assert.deepEqual(remote.calls[1], ["tc", reloaded.active]);
+  assert.deepEqual(reloaded.active?.wishlist, ["C03"]);
+  assert.equal(reloaded.active?.store, undefined);
+});
+
+test("opening or focusing TC cannot overwrite an older or absent cloud record", async () => {
+  for (const response of [null, { ...tc, updatedAt: 9, name: "另一台裝置" }, tc]) {
+    const remote = api();
+    const c = new ProfileController("tc", { ...remote, getProfile: async () => response });
+    const raw = saved(tc);
+    const local = storage({ [c.key]: raw });
+    c.load(local);
+    await c.pull();
+    await c.pull();
+    c.flush();
+    assert.deepEqual(remote.calls, []);
+    assert.equal(local.getItem(c.key), raw);
+    assert.equal(c.getSnapshot().status, response === tc ? "synced" : "offline");
+    c.toggle("purchased", "C02");
+    c.flush();
+    assert.deepEqual(remote.calls, [["tc", c.active]]);
+  }
+});
+
+test("TC can explicitly retry an unsynced save after checking the remote revision", async () => {
+  const remote = api();
+  const c = new ProfileController("tc", remote);
+  c.load(storage({ [c.key]: saved(tc) }));
+  await c.pull();
+  await c.pull({ uploadIfNewer: true });
+  c.flush();
+  assert.deepEqual(remote.reads, [["tc", id], ["tc", id]]);
+  assert.deepEqual(remote.calls, [["tc", tc]]);
+});
+
+test("a TC JSON restore still checks the remote revision before syncing", async () => {
+  for (const response of [null, { ...tc, updatedAt: 11, wishlist: ["C03"] }]) {
+    const remote = api();
+    const c = new ProfileController("tc", { ...remote, getProfile: async () => response });
+    c.load(storage());
+    assert.ok(c.importProfile(tc));
+    await Promise.resolve();
+    c.flush();
+    assert.deepEqual(c.active, response ?? tc);
+    assert.deepEqual(remote.calls, response ? [] : [["tc", tc]]);
+  }
+});
+
 test("same-ID characters and edits use independent local saves and cloud writes", () => {
   const local = storage({ "ffxiv-tc-profiles": saved(tc), "ffxiv-global-profiles": saved(global) });
   const remote = api();
@@ -176,6 +264,112 @@ test("remote reads apply newer profiles without an echoed write", async () => {
   assert.equal(local.getItem(c.key), saved(newer));
   assert.deepEqual(remote.calls, []);
   assert.equal(c.getSnapshot().status, "synced");
+});
+
+test("a TC read finishing after the player leaves the store cannot change the local save", async () => {
+  const remote = api();
+  const c = new ProfileController("tc", {
+    ...remote, getProfile: async () => ({ ...tc, updatedAt: 20, wishlist: ["C03"] }),
+  });
+  const local = storage({ [c.key]: saved(tc) });
+  c.load(local);
+  const pending = c.pull();
+  c.leave();
+  await pending;
+  assert.equal(local.getItem(c.key), saved(tc));
+  assert.deepEqual(remote.calls, []);
+  c.load(local);
+  await c.pull();
+  assert.deepEqual(c.active?.wishlist, ["C03"]);
+});
+
+test("a delayed TC storage event cannot let a stale tab overwrite another tab's edits", async () => {
+  for (const operation of ["read", "write"]) {
+    const remote = api();
+    const first = new ProfileController("tc", {
+      ...remote, getProfile: async () => ({ ...tc, updatedAt: 20, wishlist: ["C03"] }),
+    });
+    const second = new ProfileController("tc", remote);
+    const local = storage({ [first.key]: saved(tc) });
+    first.load(local);
+    second.load(local);
+    const pending = operation === "read" ? first.pull() : first.toggle("purchased", "C02");
+    second.toggle("wishlist", "C04");
+    // The browser has written the new value but hasn't delivered the event to the first tab.
+    first.flush();
+    await pending;
+    assert.equal(local.getItem(first.key), saved(second.active!));
+    assert.deepEqual(second.active?.wishlist, ["C04"]);
+    assert.deepEqual(second.active?.purchased, operation === "read" ? ["C01"] : ["C01", "C02"]);
+    assert.deepEqual(remote.calls, []);
+    second.flush();
+    assert.deepEqual(remote.calls, [["tc", second.active]]);
+  }
+});
+
+test("a damaged TC save cannot be replaced by a legacy list or temporary edits", async () => {
+  for (const raw of ["{", saved(global), saved({ ...tc, purchased: ["global:1"] })]) {
+    const remote = api();
+    const c = new ProfileController("tc", remote);
+    const local = storage({ [c.key]: raw, "ffxiv-tc-purchased": '["C01"]' });
+    c.load(local);
+    c.toggle("wishlist", "C02");
+    await c.pull();
+    c.leave();
+    assert.equal(c.getSnapshot().status, "temporary");
+    assert.equal(local.getItem(c.key), raw);
+    assert.deepEqual(remote.calls, []);
+    assert.deepEqual(remote.reads, []);
+  }
+});
+
+test("two TC tabs checking the same item before a storage event cannot undo each other", () => {
+  const local = storage({ "ffxiv-tc-profiles": saved(tc) });
+  const remote = api();
+  const tabs = [new ProfileController("tc", remote), new ProfileController("tc", remote)];
+  for (const tab of tabs) tab.load(local);
+  for (const tab of tabs) tab.toggle("wishlist", "C02");
+  for (const tab of tabs) {
+    tab.flush();
+    assert.deepEqual(tab.active?.wishlist, ["C02"]);
+  }
+  assert.deepEqual(remote.calls, [["tc", tabs[0].active]]);
+});
+
+test("a click before TC initialization cannot strand an existing character in a temporary session", () => {
+  const local = storage({ "ffxiv-tc-profiles": saved(tc) });
+  const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { value: { localStorage: local }, configurable: true });
+  try {
+    const c = new ProfileController("tc", api());
+    c.toggle("wishlist", "C02");
+    c.load();
+    assert.deepEqual(c.active, tc);
+    assert.equal(c.getSnapshot().status, "offline");
+    assert.equal(local.getItem(c.key), saved(tc));
+  } finally {
+    if (original) Object.defineProperty(globalThis, "window", original);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
+test("leaving a TC page sends only the pending edit with its original endpoint and payload", (t) => {
+  const requests: [string, RequestInit][] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    requests.push([new URL(url).pathname, init]);
+    return Response.json({ ok: true });
+  });
+  const c = new ProfileController("tc");
+  c.load(storage({ [c.key]: saved(tc) }));
+  c.toggle("wishlist", "C02");
+  c.leave(true);
+  c.leave(true);
+  assert.equal(requests.length, 1);
+  const [path, request] = requests[0];
+  assert.equal(path, "/profiles/" + tc.id);
+  assert.equal(request.method, "PUT");
+  assert.equal(request.keepalive, true);
+  assert.deepEqual(JSON.parse(String(request.body)), c.active);
 });
 
 test("corrupt and blocked saves remain untouched and never sync temporary edits", async () => {

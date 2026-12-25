@@ -125,9 +125,10 @@ saved. Prices and regional availability come from the monthly catalog.
 
 ## Store selection and profiles
 
-The store selector links to Taiwan, Japan and the US. Bookmark the URL to
-reopen that selection. The root page loads only the Taiwan catalog. The
-Global route defaults to Japan. Both Global regions use the same characters,
+The root page always opens Taiwan and loads only its catalog. Open **FFXIV TC**
+in the header to choose Japan or the US. Visiting Global or changing its
+language never redirects a Taiwan bookmark. The Global route defaults to
+Japan. Both Global regions use the same characters,
 and each character has its own purchases and wishlist. Changing regions
 updates the names, totals and official store links.
 
@@ -143,6 +144,26 @@ file from the matching store's character panel. Anyone with a share code
 can read and edit that character. Removing it from the panel removes the
 local copy only.
 
+### Taiwan compatibility
+
+The Taiwan site reads and writes the original version 1 save. Existing users
+can keep their characters, item IDs and share codes without conversion. The
+older `ffxiv-tc-purchased` and `ffxiv-tc-wishlist` keys are read only when
+there is no profile store and are left intact. A damaged save stays untouched.
+
+Opening Taiwan, switching characters or refocusing the tab can pull a newer
+cloud copy. A missing or older remote copy never triggers a background upload
+on its own. Changes still sync automatically. An unsynced character can use
+**同步此角色** in the character panel to check the remote version and retry.
+JSON restores also check the cloud version before uploading.
+
+The old local editor accepted names over 50 characters and some JSON backups
+have empty names or custom IDs. These characters remain editable and exportable
+locally. With a valid eight-character code, renaming the character to a valid
+name enables sync. A custom ID that cannot serve as a code stays local.
+
+### Global migration and deployment
+
 New characters sync automatically. On first use, the browser migrates the
 previous `ffxiv-global-list-v1` list to a local Global character. The original
 list remains intact. That character stays local until the player selects
@@ -150,8 +171,9 @@ list remains intact. That character stays local until the player selects
 export a JSON backup before leaving the page.
 
 Deploy the updated Worker before publishing the static site. Both endpoints
-use the existing `TCSTORE` binding. No existing KV keys need to move. A missing
-Global endpoint never redirects a save to the Taiwan endpoint.
+use the existing `TCSTORE` binding. No existing KV keys need to move. Global
+requests use a separate per-IP counter and cannot spend the Taiwan counter.
+A missing Global endpoint never redirects a save to the Taiwan endpoint.
 
 ## Catalogs and offline tests
 
@@ -166,8 +188,11 @@ profile migrations, synchronization and Worker routes. Importer tests use invent
 `scripts/fixtures/globalCatalog.ts`. Worker tests use an in-memory KV substitute.
 
 After `npm run build`, run `npm run test:storefront` with Playwright Chromium
-installed, or set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome. This test
-loads the static export locally and intercepts image and profile requests.
+installed, or set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome. The tests
+load the static export locally and intercept image and profile requests. They
+cover existing Taiwan saves, JSON backups, eight-character codes, search,
+filters and store isolation. Both pull requests and Pages builds run the unit
+and browser suites. A failure stops Pages before the artifact upload.
 
 ## Project Structure
 

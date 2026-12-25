@@ -1,6 +1,6 @@
 import type { Profile, ProfileStore, Store } from "@/types";
 import { generateId } from "./idGen";
-import { validItems, validProfile } from "./profileSchema";
+import { validItems, validLocalProfile } from "./profileSchema";
 
 export const storageKey = (store: Store) => `ffxiv-${store}-profiles`;
 
@@ -18,7 +18,7 @@ export function newProfile(store: Store, name: string): Profile {
 export function parseStore(store: Store, raw: string): ProfileStore {
   const data: ProfileStore = JSON.parse(raw);
   if (data?.version !== 1 || !Array.isArray(data.profiles) ||
-      !data.profiles.every((profile) => validProfile(store, profile))) {
+      !data.profiles.every((profile) => validLocalProfile(store, profile))) {
     throw new Error("Invalid profile data");
   }
   const ids = new Set(data.profiles.map((p) => p.id));

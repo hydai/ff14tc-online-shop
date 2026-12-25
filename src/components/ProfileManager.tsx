@@ -100,6 +100,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
     setJsonImportMsg("");
     const reader = new FileReader();
     reader.onload = () => {
+      if (!panelRef.current) return;
       try {
         if (controller.importProfile(JSON.parse(reader.result as string))) {
           setJsonImportMsg("imported");
@@ -117,6 +118,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
 
   // An imported profile can have an empty name; it then shows the person icon too.
   const avatarLetter = activeProfile ? getAvatarLetter(activeProfile.name) : "";
+  const displayName = (name: string) => name || "未命名角色";
 
   return (
     // Below 640px the wrapper isn't positioned, so the panel hangs from the header at full width.
@@ -137,7 +139,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
         >
           {avatarLetter || <PersonIcon className="size-4" />}
         </span>
-        <span className="max-w-[120px] truncate">{activeProfile?.name ?? text.noProfile}</span>
+        <span className="max-w-[120px] truncate">{activeProfile ? displayName(activeProfile.name) : text.noProfile}</span>
         <ChevronIcon className={`size-3 text-gold ${open ? "rotate-180" : ""}`} />
       </button>
 
@@ -147,7 +149,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
           id="profile-panel"
           className="absolute top-full z-50 mt-2 inset-x-[clamp(16px,3vw,40px)] sm:inset-x-auto sm:right-0 sm:w-80 flex max-h-[80vh] flex-col gap-3.5 overflow-y-auto scroll-py-3.5 border-2 border-gold/22 bg-panel p-3.5 shadow-panel"
         >
-          <p className={SECTION_LABEL}>{store === "tc" ? "繁中服角色管理" : text.profiles}</p>
+          {store === "global" && <p className={SECTION_LABEL}>{text.profiles}</p>}
           {status === "temporary" ? (
             <p className="text-sm text-danger">{text.unsaved}</p>
           ) : store === "global" && (
@@ -190,7 +192,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
                             aria-hidden="true"
                             className={`size-2 shrink-0 rounded-full ${active ? "bg-gold" : "bg-dim"}`}
                           />
-                          <span className="truncate">{p.name}</span>
+                          <span className="truncate">{displayName(p.name)}</span>
                         </button>
                       )}
                       <button
@@ -199,7 +201,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
                           setEditingId(p.id);
                           setEditName(p.name);
                         }}
-                        aria-label={text.rename + separator + p.name}
+                        aria-label={text.rename + separator + displayName(p.name)}
                         title={text.rename}
                         className="grid size-11 shrink-0 cursor-pointer place-items-center text-mist"
                       >
@@ -209,11 +211,11 @@ export default function ProfileManager({ controller, data, activeProfile, status
                         <button
                           type="button"
                           onClick={() => {
-                            if (confirm(text.confirm(p.name))) {
+                            if (confirm(text.confirm(displayName(p.name)))) {
                               controller.deleteProfile(p.id);
                             }
                           }}
-                          aria-label={text.remove + separator + p.name}
+                          aria-label={text.remove + separator + displayName(p.name)}
                           title={text.remove}
                           className="grid size-11 shrink-0 cursor-pointer place-items-center text-mist hover:text-danger"
                         >
@@ -258,7 +260,14 @@ export default function ProfileManager({ controller, data, activeProfile, status
           )}
 
           {/* Share code */}
-          {status === "local" && (
+          {status === "local" && store === "tc" && activeProfile && (
+            <p className="text-sm text-mist">
+              {parseCode("tc", activeProfile.id) === activeProfile.id
+                ? "這個角色僅存於本機。將名稱改為 1 至 50 個字元後即可同步。"
+                : "這個角色使用舊版自訂識別碼，僅存於本機。可匯出 JSON 備份。"}
+            </p>
+          )}
+          {status === "local" && store === "global" && (
             <div className="flex flex-col gap-2">
               <p className="text-sm text-mist">{text.privateList}</p>
               <button type="button" className={SECONDARY_BUTTON} onClick={() => controller.enableSync()}>
@@ -278,6 +287,11 @@ export default function ProfileManager({ controller, data, activeProfile, status
                   {copied ? text.copied : text.copy}
                 </button>
               </div>
+              {store === "tc" && (status === "offline" || status === "error") && (
+                <button type="button" className={SECONDARY_BUTTON} onClick={() => void controller.pull({ uploadIfNewer: true })}>
+                  同步此角色
+                </button>
+              )}
             </div>
           )}
 
@@ -289,7 +303,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
               <input
                 aria-label={text.code}
                 className={`${INPUT} font-mono placeholder:font-sans`}
-                placeholder={store === "tc" ? "八碼分享碼" : text.codeHint}
+                placeholder={store === "tc" ? "貼上分享碼" : text.codeHint}
                 value={importCode}
                 onChange={(e) => {
                   setImportCode(e.target.value);
@@ -304,6 +318,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
                   setImportError("");
                   try {
                     const remote = await fetchRemoteProfile(store, importId);
+                    if (!panelRef.current) return;
                     if (remote) {
                       controller.importProfile(remote, true);
                       setImportCode("");

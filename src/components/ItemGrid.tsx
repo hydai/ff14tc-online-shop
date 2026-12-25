@@ -17,7 +17,7 @@ interface ItemGridProps {
 }
 
 export default function ItemGrid({ market, items, compare, rate, purchased, wishlist, onToggle, onToggleWishlist, onReset }: ItemGridProps) {
-  const { text, quotes } = useStoreLanguage();
+  const { text } = useStoreLanguage();
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center gap-4 border-2 border-dashed border-parchment/20 bg-panel px-5 py-[72px] text-center">
@@ -43,7 +43,7 @@ export default function ItemGrid({ market, items, compare, rate, purchased, wish
           key={item.id}
           market={market}
           item={item}
-          pair={compare ? quotes?.get(item.id) : undefined}
+          compare={compare}
           rate={rate}
           purchased={purchased.has(item.id)}
           isWishlisted={wishlist.has(item.id)}
