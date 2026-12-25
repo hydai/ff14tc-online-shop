@@ -1,8 +1,10 @@
 @import "tailwindcss";
+@source not "../../docs"; /* prose that never renders: its example classes would otherwise end up in the stylesheet */
 
 @theme {
   --color-*: initial; /* drops Tailwind's stock palette, so only the tokens below exist */
   --breakpoint-desk: 79rem; /* 1264px: from here up the header always fits on one row (89px), so it can be sticky */
+  --default-transition-timing-function: ease; /* the card's hover lift and image zoom use plain ease, not Tailwind's cubic-bezier(0.4, 0, 0.2, 1) */
 
   --color-night: #0b1121;
   --color-night-deep: #080d1a;
@@ -50,6 +52,9 @@
 }
 
 @layer base {
+  html {
+    color-scheme: dark; /* the page is dark only, so native scrollbars and controls must be too */
+  }
   /* The TC subset lacks some Japanese glyphs. Select the system's Japanese
      face for localized catalog text while retaining the TC interface font. */
   [lang|="ja"] {
@@ -72,6 +77,13 @@
   @variant desk {
     html {
       scroll-padding-top: 6.5rem;
+    }
+    /* The header's own controls sit above the padded edge, so focusing one would scroll the page to "reveal" it.
+       While one has focus, the padding moves to the bottom, which keeps the PageDown step. The profile panel's controls
+       sit below the edge and keep the top padding. */
+    html:has(header :focus:not(#profile-panel *)) {
+      scroll-padding-top: 0;
+      scroll-padding-bottom: 6.5rem;
     }
   }
   :focus-visible {

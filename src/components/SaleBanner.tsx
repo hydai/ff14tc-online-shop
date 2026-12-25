@@ -23,7 +23,7 @@ export default function SaleBanner({ summary, snapshot, active, onToggle }: Sale
         <span className={`font-display text-[38px] leading-none font-black ${snapshot ? "max-sm:text-[30px]" : ""}`}>
           {summary.figure}
         </span>
-        {/* `normal`, as in the design mockup: Tailwind's 1.5 would add 1.5px to the banner once it wraps. */}
+        {/* `normal` rather than Tailwind's 1.5, which would add 1.5px to the banner once it wraps. */}
         <span className={`text-[19px] leading-[normal] font-black ${snapshot ? "max-sm:text-base" : ""}`}>
           {snapshot ? text.onSale(summary.count.toLocaleString("en-US")) : `${summary.count.toLocaleString("en-US")} 件商品降價中`}
         </span>

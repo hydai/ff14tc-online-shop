@@ -15,3 +15,8 @@ export function getHudProgress(
 export function getAvatarLetter(name: string): string {
   return Array.from(name.trim())[0] ?? "";
 }
+
+// An imported profile can have a blank name. Only the display falls back; the stored name stays as it is.
+export function getDisplayName(name: string): string {
+  return name.trim() ? name : "未命名角色";
+}

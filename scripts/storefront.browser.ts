@@ -106,7 +106,7 @@ test("TC opens an existing multi-character save without fetching Global assets o
   assert.ok(await selector.evaluate((node) => node === document.activeElement));
   assert.equal(await selector.getAttribute("aria-expanded"), "false");
   const panel = page.locator("#profile-panel");
-  await page.locator('[aria-controls="profile-panel"]').click();
+  await page.locator("#profile-toggle").click();
   assert.equal(await panel.locator("details").count(), 0);
   assert.equal(await panel.locator("code").innerText(), current.id);
   await panel.getByLabel("分享碼").fill("G-" + current.id);
@@ -148,7 +148,7 @@ test("TC imports an old backup, accepts an eight-character code and saves in the
   remote.set("/profiles/" + other.id, other);
   await page.goto(base);
   await page.waitForFunction(() => localStorage.getItem("ffxiv-tc-profiles") !== null);
-  const menu = page.locator('[aria-controls="profile-panel"]');
+  const menu = page.locator("#profile-toggle");
   const panel = page.locator("#profile-panel");
   await menu.click();
   await panel.locator("input[type=file]").setInputFiles({
@@ -234,7 +234,7 @@ test("a migrated Global list stays local until enabled, then works through a Glo
   await page.goto(base + "/global/#us");
   await page.getByText("僅存本機", { exact: true }).waitFor();
   const panel = page.locator("#profile-panel");
-  const menu = page.locator('[aria-controls="profile-panel"]');
+  const menu = page.locator("#profile-toggle");
   await menu.click();
   assert.equal(await panel.locator("code").count(), 0);
   await panel.getByLabel("分享碼").fill("Twin0001");
@@ -315,7 +315,7 @@ test("Global groups share ownership locally, preserve backups and keep purchase 
   await page.goto(base + "/global/#jp");
   const synced = page.getByText("已同步", { exact: true });
   await synced.waitFor();
-  const menu = page.locator('[aria-controls="profile-panel"]');
+  const menu = page.locator("#profile-toggle");
   const panel = page.locator("#profile-panel");
   const rideCard = page.locator("article").filter({ has: page.locator(`a[href="${ride.detailUrl}"]`) });
   const singleCard = page.locator("article").filter({ has: page.locator(`a[href="${single.detailUrl}"]`) });
@@ -405,7 +405,7 @@ test("group settings react to other tabs and protect unavailable or malformed lo
   }, { saved, key: accountGroupsKey });
   await page.goto(base + "/global/#jp");
   await page.getByText("Synced", { exact: true }).waitFor();
-  await page.locator('[aria-controls="profile-panel"]').click();
+  await page.locator("#profile-toggle").click();
   const panel = page.locator("#profile-panel");
   await panel.getByText(/Could not read groups/).waitFor();
   assert.equal(await page.evaluate((key) => localStorage.getItem(key), accountGroupsKey), "broken");
@@ -506,7 +506,7 @@ function cloudService(profiles: Profile[], dropCreateResponse = false) {
       const headers = { ...Object.fromEntries(response.headers), "access-control-allow-origin": base };
       await route.fulfill({ status: response.status, headers, body });
     });
-    const menu = page.locator('[aria-controls="profile-panel"]');
+    const menu = page.locator("#profile-toggle");
     const panel = page.locator("#profile-panel");
     const details = panel.locator("summary");
     const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("ffxiv-global-profiles")!));
@@ -662,7 +662,7 @@ test("Global sharing pauses in the background and offline, retries errors and ke
   await page.clock.install({ time: new Date("2026-12-25T00:00:00Z") });
   await page.goto(base + "/global/#jp");
   await page.getByText("已同步", { exact: true }).waitFor();
-  await page.locator('[aria-controls="profile-panel"]').click();
+  await page.locator("#profile-toggle").click();
   const panel = page.locator("#profile-panel");
   await panel.locator("summary").click();
   await panel.locator("button:enabled").filter({ hasText: "啟用群組同步" }).waitFor();

@@ -24,6 +24,13 @@ jobs:
 
       - run: npm ci
 
+      # npm ci empties node_modules, so restore the font download after it. build-font.ts checks the file's SHA-256, so a
+      # stale cache only costs a new download. The key follows the script, which holds the pinned URL and checksum.
+      - uses: actions/cache@v6
+        with:
+          path: node_modules/.cache/noto-sans-tc
+          key: noto-sans-tc-${{ hashFiles('scripts/build-font.ts') }}
+
       - run: npm test
 
       - run: npm run build

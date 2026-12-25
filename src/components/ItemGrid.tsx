@@ -22,7 +22,7 @@ export default function ItemGrid({ market, items, compare, rate, purchased, shar
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center gap-4 border-2 border-dashed border-parchment/20 bg-panel px-5 py-[72px] text-center">
-        {/* `normal`, as in the design mockup: Tailwind's 1.5 makes the line a pixel taller. */}
+        {/* `normal` rather than Tailwind's 1.5, which makes the line a pixel taller. */}
         <p className="text-[22px] leading-[normal] font-black">{text.noResults}</p>
         <button
           type="button"
@@ -49,8 +49,8 @@ export default function ItemGrid({ market, items, compare, rate, purchased, shar
           purchased={purchased.has(item.id)}
           sharedBy={sharedBy?.get(item.id)}
           isWishlisted={wishlist.has(item.id)}
-          onToggle={() => onToggle(item.id)}
-          onToggleWishlist={() => onToggleWishlist(item.id)}
+          onToggle={onToggle}
+          onToggleWishlist={onToggleWishlist}
         />
       ))}
     </div>

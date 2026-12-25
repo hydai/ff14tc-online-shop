@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { useStoreLanguage } from "./StoreLanguage";
 import type { CatalogItem, Market } from "@/types";
 import { currencyLabel, formatAmount, getComparisonPrice, getPriceBadgeLabel, isOnSale } from "@/lib/priceUtils";
@@ -13,14 +14,43 @@ interface ItemCardProps {
   purchased: boolean;
   sharedBy?: string;
   isWishlisted: boolean;
-  onToggle: () => void;
-  onToggleWishlist: () => void;
+  onToggle: (id: string) => void;
+  onToggleWishlist: (id: string) => void;
 }
 
 // The square inside a card button while the button is off.
 const SQUARE_OFF = "border-parchment/30 bg-night/72 text-parchment";
 
-export default function ItemCard({ item, market, compare, rate, purchased, sharedBy, isWishlisted, onToggle, onToggleWishlist }: ItemCardProps) {
+interface CardButtonProps {
+  on: boolean;
+  squareOn: string;
+  label: string;
+  onClick?: () => void;
+  children: React.ReactNode;
+}
+
+// The wish and the purchase button: a 44px target around a 34px square, which takes `squareOn` while the button is on.
+function CardButton({ on, squareOn, label, onClick, children }: CardButtonProps) {
+  return (
+    <button
+      type="button"
+      disabled={!onClick}
+      onClick={onClick}
+      aria-label={label}
+      className="group/btn grid size-11 cursor-pointer place-items-center disabled:cursor-default"
+    >
+      <span
+        className={`grid size-[34px] place-items-center rounded-md border-2 group-hover/btn:border-gold ${
+          on ? squareOn : SQUARE_OFF
+        }`}
+      >
+        {children}
+      </span>
+    </button>
+  );
+}
+
+function ItemCard({ item, market, compare, rate, purchased, sharedBy, isWishlisted, onToggle, onToggleWishlist }: ItemCardProps) {
   const { text, comparison } = useStoreLanguage();
   const source = sharedBy && text.sharedFrom(sharedBy);
   const pair = compare ? comparison?.quotes.get(item.id) : undefined;
@@ -77,39 +107,26 @@ export default function ItemCard({ item, market, compare, rate, purchased, share
         )}
         {/* Each label names what a press does next, so the buttons carry no aria-pressed. */}
         <div className="absolute top-0.5 right-0.5 flex">
-          <button
-            type="button"
-            onClick={onToggleWishlist}
-            aria-label={isWishlisted ? text.unwish(item.name) : text.wish(item.name)}
-            className="group/btn grid size-11 cursor-pointer place-items-center"
+          <CardButton
+            on={isWishlisted}
+            squareOn="border-gold bg-gold text-gold-ink"
+            label={isWishlisted ? text.unwish(item.name) : text.wish(item.name)}
+            onClick={() => onToggleWishlist(item.id)}
           >
-            <span
-              className={`grid size-[34px] place-items-center rounded-md border-2 group-hover/btn:border-gold ${
-                isWishlisted ? "border-gold bg-gold text-gold-ink" : SQUARE_OFF
-              }`}
-            >
-              <HeartIcon filled={isWishlisted} className="size-4" />
-            </span>
-          </button>
-          <button
-            type="button"
-            disabled={!!source}
-            onClick={source ? undefined : onToggle}
-            aria-label={source ? `${item.name} · ${source}` : purchased ? text.unmark(item.name) : text.mark(item.name)}
-            className={`group/btn grid size-11 ${source ? "cursor-default" : "cursor-pointer"} place-items-center`}
+            <HeartIcon filled={isWishlisted} className="size-4" />
+          </CardButton>
+          <CardButton
+            on={purchased}
+            squareOn="border-parchment bg-parchment text-night"
+            label={source ? `${item.name} · ${source}` : purchased ? text.unmark(item.name) : text.mark(item.name)}
+            onClick={source ? undefined : () => onToggle(item.id)}
           >
-            <span
-              className={`grid size-[34px] place-items-center rounded-md border-2 group-hover/btn:border-gold ${
-                purchased ? "border-parchment bg-parchment text-night" : SQUARE_OFF
-              }`}
-            >
-              <CheckIcon className="size-4" />
-            </span>
-          </button>
+            <CheckIcon className="size-4" />
+          </CardButton>
         </div>
       </div>
       <div className="flex flex-1 flex-col gap-2 px-3 pt-[22px] pb-3">
-        {/* `normal`, as in the design mockup: Tailwind's 1.5 makes the tag, and so every card, half a pixel taller. */}
+        {/* `normal` rather than Tailwind's 1.5, which makes the tag, and so every card, half a pixel taller. */}
         <span className="-skew-x-12 self-start bg-tag px-2 py-0.5 text-[11px] leading-[normal] font-black tracking-[0.06em] text-silver">
           <span lang={categoryLanguage} className="inline-block skew-x-12">{item.subCategoryName || item.mainCategoryName}</span>
         </span>
@@ -164,3 +181,6 @@ export default function ItemCard({ item, market, compare, rate, purchased, share
     </article>
   );
 }
+
+// Memoised, so a toggle re-renders only the card it changes. The callbacks take the id, so the grid can hand every card the same stable functions.
+export default memo(ItemCard);
