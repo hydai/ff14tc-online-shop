@@ -101,6 +101,7 @@ test("findStockColors leaves the project's colours and look-alikes alone", () =>
 });
 
 test("findStockColors lets a colour through that the theme defines", () => {
+  assert.deepEqual(found("text-mist text-mist-500", new Set(["mist"])), ["text-mist-500"]);
   const defined = new Set(["white", "red-500"]);
   assert.deepEqual(found("bg-white text-white/80 hover:ring-offset-white", defined), []);
   assert.deepEqual(found(property("color", "var(--color-white)"), defined), []);

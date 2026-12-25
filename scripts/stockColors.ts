@@ -10,6 +10,7 @@ import { join } from "node:path";
 export const PALETTES = [
   "slate", "gray", "zinc", "neutral", "stone", "red", "orange", "amber", "yellow", "lime", "green",
   "emerald", "teal", "cyan", "sky", "blue", "indigo", "violet", "purple", "fuchsia", "pink", "rose",
+  "mauve", "olive", "mist", "taupe",
 ];
 
 // The first word of each utility that takes a colour: `bg-`, `ring-offset-`, `mask-linear-from-` and so on. Only black
