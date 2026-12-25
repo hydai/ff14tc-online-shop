@@ -9,7 +9,7 @@ import { accountsKey, parseAccounts, rememberAccount } from "./managedAccounts";
 import { useCloudSharing } from "./useCloudSharing";
 import { useGroupStorage } from "./useGroupStorage";
 
-type Feedback = "notFound" | "conflict" | "syncFirst" | "failed" | "saveFailed" | "storageFailed";
+type Feedback = "notFound" | "conflict" | "syncFirst" | "rateLimited" | "failed" | "saveFailed" | "storageFailed";
 const globalCode = (id: string) => shareCode("global", id);
 
 export function useCloudAccount({ controller, activeProfile: active, data, status }: ReturnType<typeof useProfiles>) {
@@ -68,6 +68,7 @@ export function useCloudAccount({ controller, activeProfile: active, data, statu
       if (err instanceof AccountError && err.status === 404) setError("notFound");
       else if (err instanceof AccountError && err.status === 409) setError("conflict");
       else if (err instanceof AccountError && err.status === 422) setError("syncFirst");
+      else if (err instanceof AccountError && err.status === 429) setError("rateLimited");
       else setError("failed");
       return false;
     } finally {

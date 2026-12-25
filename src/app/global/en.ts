@@ -68,6 +68,7 @@ export const accountEn: AccountText = {
   dissolve: "Disband cloud group", confirmDissolve: "Stop sharing for all members and invalidate this code? Personal records will be kept.",
   notFound: "Account not found. Check the code or try again later.",
   conflict: "A character is already linked or the group changed. Check the characters or reimport the account.",
+  rateLimited: "Too many requests. Wait a moment and try again.",
   failed: "Could not confirm the changes. Reimport the account later.",
   readFailed: "Could not update shared items. Try again later.", refresh: "Refresh shared items",
   saveFailed: "Could not save the admin code. Copy it and keep it safe.",

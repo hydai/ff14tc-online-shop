@@ -18,6 +18,7 @@ const accountZh = {
   dissolve: "解散雲端群組", confirmDissolve: "解散後，所有角色不再共用商品，管理碼將無法再使用。個人紀錄會保留。確定解散？",
   notFound: "找不到帳號，請重新輸入管理碼或稍後再試。",
   conflict: "角色已連結或群組已變更，請重新匯入帳號。",
+  rateLimited: "操作過於頻繁，請稍後再試。",
   failed: "無法讀取雲端變更，請稍後重新匯入帳號。",
   readFailed: "無法更新共用商品，請稍後再試。", refresh: "更新共用商品",
   saveFailed: "無法儲存管理碼，請先複製並備份。",

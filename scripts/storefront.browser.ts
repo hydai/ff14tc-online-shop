@@ -530,24 +530,41 @@ test("group settings react to other tabs and protect unavailable or malformed lo
   assert.deepEqual(errors, []);
 });
 
-test("both Global catalogs display only reviewed Taiwan names with native fallbacks", async (t) => {
+test("every Global card keeps the selected market's prices and links in all three languages", async (t) => {
   const { page, requests, reads, writes, errors } = await openStore(t, 1264);
   await page.goto(base + "/global/#jp");
   await page.waitForFunction(() => localStorage.getItem("ffxiv-global-profiles") !== null);
-  assert.equal(await page.getByRole("combobox").inputValue(), "zh-TW");
+  const select = page.getByRole("combobox");
+  assert.equal(await select.inputValue(), "zh-TW");
+  const names = {
+    "zh-TW": traditionalNames,
+    ja: new Map(data.jp.items.map((p) => [p.id, p.name])),
+    en: new Map(data.us.items.map((p) => [p.id, p.name])),
+  };
+  const tags = { "zh-TW": "zh-TW", ja: "ja-jp", en: "en-us" };
   for (const region of ["jp", "us"] as const) {
     if (region === "us") await page.locator('a[href="#us"]').click();
     await page.locator(`a[href="#${region}"][aria-current="page"]`).waitFor();
     const catalog = data[region];
-    const rows = await page.locator("article").evaluateAll((cards) => cards.map((card) => {
-      const label = card.querySelector("h3")!;
-      return [label.textContent, label.lang, card.querySelector("img")!.alt, card.querySelector("a")!.href];
-    }));
-    assert.equal(rows.length, catalog.items.length);
-    for (const [index, item] of catalog.items.entries()) {
-      const name = traditionalNames.get(item.id);
-      assert.deepEqual(rows[index], [name ?? item.name, name ? "zh-TW" : catalog.market.lang,
-        name ?? item.name, item.detailUrl], region + " " + item.id);
+    const format = (amount: number) => region === "jp" ? amount.toLocaleString("en-US") :
+      (amount / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    for (const language of ["zh-TW", "ja", "en"] as const) {
+      await select.selectOption(language);
+      await page.locator(`[lang="${language}"] > header`).waitFor();
+      const rows = await page.locator("article").evaluateAll((cards) => cards.map((card) => {
+        const label = card.querySelector("h3")!;
+        const price = label.nextElementSibling!;
+        return [label.textContent, label.lang, card.querySelector("img")!.alt, card.querySelector("a")!.href,
+          price.querySelector("span")!.textContent, price.querySelector("span + span")!.textContent,
+          price.querySelector("s")?.textContent ?? null];
+      }));
+      assert.equal(rows.length, catalog.items.length);
+      for (const [index, item] of catalog.items.entries()) {
+        const name = names[language].get(item.id);
+        assert.deepEqual(rows[index], [name ?? item.name, name ? tags[language] : catalog.market.lang,
+          name ?? item.name, item.detailUrl, format(item.price), catalog.market.currency,
+          item.price === item.regularPrice ? null : format(item.regularPrice)], [region, language, item.id].join(" "));
+      }
     }
   }
   const html = readFileSync("out/global/index.html", "utf8");
@@ -568,12 +585,15 @@ test("both Global catalogs display only reviewed Taiwan names with native fallba
 
 // Run the actual API handler with the same in-memory KV across independent
 // browsers. Load it through tsx so the web build needs no Worker type packages.
-function cloudService(profiles: Profile[], dropCreateResponse = false) {
+function cloudService(profiles: Profile[], options: {
+  dropCreateResponse?: boolean;
+  allow?: (key: string) => boolean;
+} = {}) {
   const values = new Map(profiles.map((p) => [
     (p.store === "global" ? "global:profile:" : "profile:") + p.id, JSON.stringify(p),
   ]));
   const env = {
-    GLOBAL_LIMITER: { limit: async () => ({ success: true }) },
+    GLOBAL_LIMITER: { limit: async ({ key }: { key: string }) => ({ success: options.allow?.(key) ?? true }) },
     TCSTORE: {
       get: async (key: string) => values.get(key) ?? null,
       put: async (key: string, value: string) => values.set(key, value),
@@ -594,7 +614,7 @@ function cloudService(profiles: Profile[], dropCreateResponse = false) {
       const response = await worker.fetch(request, env);
       const body = await response.text();
       requests.push([path, req.postData(), body].join(" "));
-      if (dropCreateResponse && req.method() === "POST" && req.postDataJSON().action === "create") {
+      if (options.dropCreateResponse && req.method() === "POST" && req.postDataJSON().action === "create") {
         return route.abort();
       }
       const headers = { ...Object.fromEntries(response.headers), "access-control-allow-origin": base };
@@ -935,9 +955,63 @@ test("cloud accounts leave a migrated Global list private, even inside a local g
   assert.deepEqual(errors, []);
 });
 
+test("a rate-limited Global account can retry without losing the local group or exposing a pending code", async (t) => {
+  const ride = data.us.items.find((item) => item.delivery === "account")!;
+  const alt: Profile = { id: "Limit001", name: "Alt", store: "global", purchased: [], wishlist: [ride.id], updatedAt: 1 };
+  const buyer = { ...alt, id: "Limit002", name: "Buyer", purchased: [ride.id], wishlist: [] };
+  const profiles = [alt, buyer];
+  let blocked = true;
+  const device = cloudService(profiles, {
+    allow: (key) => !blocked || !key.startsWith("global:accounts:"),
+  });
+  const { page, menu, panel, details, saved, requests, errors } = await device(t, 360);
+  await page.addInitScript(({ profiles, key }) => {
+    localStorage.setItem("ffxiv-global-language", "en");
+    localStorage.setItem("ffxiv-global-profiles", JSON.stringify({
+      version: 1, activeProfileId: profiles[0].id, profiles,
+    }));
+    localStorage.setItem(key, JSON.stringify({ version: 1, groups: [profiles.map((p) => p.id)] }));
+  }, { profiles, key: accountGroupsKey });
+  await page.goto(base + "/global/#us");
+  await page.getByText("Synced", { exact: true }).waitFor();
+  await menu.click();
+  await details.click();
+  const enable = panel.getByRole("button", { name: "Sync this group" });
+  const groups = () => page.evaluate((key) => localStorage.getItem(key), accountGroupsKey);
+  const initial = await groups();
+  assert.ok(initial);
+  await enable.click();
+  assert.equal(await panel.getByRole("alert").innerText(), "Too many requests. Wait a moment and try again.");
+  assert.ok(requests.some((entry) => entry.startsWith("/global/accounts ") && entry.includes("Rate limit exceeded")));
+  assert.equal(await page.evaluate((key) => localStorage.getItem(key), accountsKey), null);
+  assert.equal(await groups(), initial);
+  await page.locator("article").getByText("Shared by Buyer", { exact: true }).waitFor();
+  assert.deepEqual((await saved()).profiles, profiles);
+
+  for (const [language, message] of [
+    ["ja", "リクエストが多すぎます。しばらく待ってから、もう一度お試しください。"],
+    ["zh-TW", "操作過於頻繁，請稍後再試。"],
+  ]) {
+    await menu.click();
+    await page.getByRole("combobox").selectOption(language);
+    await menu.click();
+    await details.click();
+    assert.equal(await panel.getByRole("alert").innerText(), message);
+  }
+  blocked = false;
+  await panel.getByRole("button", { name: "啟用群組同步" }).click();
+  await panel.getByRole("button", { name: "顯示管理碼" }).waitFor();
+  await page.locator("article").getByText("由「同帳號角色」共用", { exact: true }).waitFor();
+  assert.equal(await panel.getByRole("alert").count(), 0);
+  assert.equal(await groups(), null);
+  assert.deepEqual((await saved()).profiles, profiles);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-tc-profiles")), null);
+  assert.deepEqual(errors, []);
+});
+
 test("cloud accounts require local code storage and survive a lost creation response", async (t) => {
   const profile: Profile = { id: "Sample01", name: "測試", store: "global", purchased: [], wishlist: [], updatedAt: 10 };
-  const device = cloudService([profile], true);
+  const device = cloudService([profile], { dropCreateResponse: true });
   const { page, menu, panel, details, requests, saved, errors } = await device(t, 390);
   await page.addInitScript(({ key, profile }) => {
     if (!localStorage.getItem("ffxiv-global-profiles")) {
@@ -1026,6 +1100,39 @@ test("trilingual search keeps the same dye, category, comparison and wishlist ac
   assert.equal(await card.locator("a").getAttribute("href"), us.detailUrl);
   assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles")), saved);
   assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-tc-profiles")), null);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
+
+test("Global comparison totals include the entire wishlist across filters and exclude missing quotes", async (t) => {
+  const { page, reads, writes, errors } = await openStore(t, 360);
+  const wishlist = new Set([...data.jp.items, ...data.us.items].map((item) => item.id));
+  wishlist.add("global:999999999"); // Delisted in both markets.
+  await page.addInitScript((items) => {
+    localStorage.setItem("ffxiv-global-list-v1", JSON.stringify({ purchased: [], wishlist: items }));
+  }, [...wishlist]);
+  await page.goto(base + "/global/#us");
+  await page.getByText("僅存本機", { exact: true }).waitFor();
+  const saved = await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles"));
+  await page.getByRole("button", { name: "服務帳號共用", exact: true }).click();
+  await page.getByRole("switch", { name: "跨區比價" }).click();
+  const summary = page.getByRole("region", { name: "願望清單合計" });
+  const yen = data.jp.items.reduce((sum, item) => sum + item.price, 0);
+  const cents = data.us.items.reduce((sum, item) => sum + item.price, 0);
+  const usd = (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const estimate = Math.round(cents * 1_451_234 / 1_000_000);
+  await summary.locator("input").fill("１４５．１２３４");
+  for (const region of ["us", "jp"] as const) {
+    if (region === "jp") await page.locator('a[href="#jp"]').click();
+    await page.locator(`a[href="#${region}"][aria-current="page"]`).waitFor();
+    assert.equal(await page.locator("article").count(), data[region].items.filter((p) => p.delivery === "account").length);
+    await summary.getByText(`≈ ${estimate.toLocaleString("en-US")} JPY`, { exact: true }).waitFor();
+    assert.deepEqual(await summary.locator("b").allTextContents(), [yen.toLocaleString("en-US"), usd]);
+    assert.deepEqual(await summary.getByText(/件無報價/).allTextContents(), [data.jp, data.us].map(
+      (catalog) => `有 ${wishlist.size - catalog.items.length} 件無報價，未計入`));
+  }
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles")), saved);
   assert.deepEqual(reads, []);
   assert.deepEqual(writes, []);
   assert.deepEqual(errors, []);
