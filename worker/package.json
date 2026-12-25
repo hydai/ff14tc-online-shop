@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "wrangler dev",
+    "types": "wrangler types --include-runtime false",
+    "typecheck": "wrangler types --include-runtime false --check && tsc --noEmit",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

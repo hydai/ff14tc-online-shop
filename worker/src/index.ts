@@ -1,14 +1,10 @@
 import { validProfile } from "../../src/lib/profileSchema";
 import { manageAccount, membership, sharedItems } from "./accounts";
 
-interface Env {
-  TCSTORE: KVNamespace;
-}
-
 const CORS_ORIGIN = "https://tc-shop.ff14.tw";
 const MAX_BODY_SIZE = 100 * 1024; // 100KB
-const RATE_LIMIT_MAX = 300;
-const RATE_LIMIT_WINDOW = 60; // seconds
+const TC_RATE_LIMIT_MAX = 300;
+const TC_RATE_LIMIT_WINDOW = 60; // seconds
 
 function corsHeaders(account = false): HeadersInit {
   return {
@@ -70,15 +66,16 @@ async function accountRequest(request: Request, kv: KVNamespace, id?: string) {
   }
 }
 
-async function checkRateLimit(key: string, kv: KVNamespace): Promise<boolean> {
+async function checkTcRateLimit(ip: string, kv: KVNamespace): Promise<boolean> {
+  const key = `ratelimit:${ip}`;
   const raw = await kv.get(key);
   const count = raw ? parseInt(raw, 10) : 0;
 
-  if (count >= RATE_LIMIT_MAX) {
+  if (count >= TC_RATE_LIMIT_MAX) {
     return false; // Rate limited
   }
 
-  await kv.put(key, String(count + 1), { expirationTtl: RATE_LIMIT_WINDOW });
+  await kv.put(key, String(count + 1), { expirationTtl: TC_RATE_LIMIT_WINDOW });
   return true;
 }
 
@@ -93,11 +90,26 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(account) });
     }
 
-    // Keep the original TC counter and its current window independent of Global traffic.
+    // Keep the TC counter and expiry unchanged during the Global rollout.
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
-    const prefix = account ? "global:accounts:" : shared ? "global:shared:" :
-      url.pathname.startsWith("/global/") ? "global:" : "";
-    const allowed = await checkRateLimit(`${prefix}ratelimit:${ip}`, env.TCSTORE);
+    let allowed: boolean;
+    if (url.pathname.startsWith("/global/")) {
+      const scope = account ? "accounts" : shared ? "shared" : "profiles";
+      const prefix = scope === "profiles" ? "global:" : `global:${scope}:`;
+      try {
+        const result = await env.GLOBAL_LIMITER.limit({ key: `${prefix}ratelimit:${ip}` });
+        allowed = result.success;
+      } catch {
+        // Avoid sending polling traffic back to KV during a limiter outage.
+        console.error(JSON.stringify({ event: "global_rate_limit", scope, outcome: "unavailable" }));
+        return jsonResponse({ error: "Rate limiter unavailable" }, 503, account);
+      }
+      if (!allowed) {
+        console.warn(JSON.stringify({ event: "global_rate_limit", scope, outcome: "denied" }));
+      }
+    } else {
+      allowed = await checkTcRateLimit(ip, env.TCSTORE);
+    }
     if (!allowed) {
       return jsonResponse({ error: "Rate limit exceeded" }, 429, account);
     }

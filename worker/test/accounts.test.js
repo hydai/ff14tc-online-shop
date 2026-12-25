@@ -20,11 +20,14 @@ const profile = (p) => "/global/profiles/" + p.id;
 
 function fixture() {
   const values = new Map([buyer, alt, other].map((p) => ["global:profile:" + p.id, JSON.stringify(p)]));
-  const env = { TCSTORE: {
-    get: async (key) => values.get(key) ?? null,
-    put: async (key, value) => values.set(key, value),
-    delete: async (key) => values.delete(key),
-  } };
+  const env = {
+    GLOBAL_LIMITER: { limit: async () => ({ success: true }) },
+    TCSTORE: {
+      get: async (key) => values.get(key) ?? null,
+      put: async (key, value) => values.set(key, value),
+      delete: async (key) => values.delete(key),
+    },
+  };
   const request = (path, method = "GET", body) => worker.fetch(new Request("https://worker.test" + path, {
     method, body, headers: { "Content-Type": "application/json" },
   }), env);

@@ -3,6 +3,11 @@
 Assessment on 2026-12-25 against `cd408f1`. The two candidate Workers ran
 locally with synthetic data. This assessment leaves production unchanged.
 
+**Stage one implementation.** The [Worker configuration](../../worker/wrangler.jsonc)
+now declares `GLOBAL_LIMITER` only. The [handler](../../worker/src/index.ts)
+keeps Taiwan on KV. Local tests cover both routes together. Confirm the
+target namespace and observe the deployed Global change before moving Taiwan.
+
 ## Recommendation
 
 Move all three Global counters to one Workers Rate Limiting binding first.
@@ -11,9 +16,9 @@ sync and Global polling have been verified together, move Taiwan to a
 separate binding and retire the KV counter helper. No change is needed to
 the website, character codes, account codes, backup format or player records.
 
-The [current Worker](../../worker/src/index.ts) performs a KV read and
+The Worker at `cd408f1` performed a KV read and
 write for each allowed request except CORS preflight, including reads of
-shared items. It also renews the counter's 60-second expiry on every
+shared items. It also renewed the counter's 60-second expiry on every
 successful increment. This measures time since the last write. For example,
 in a sequential test with an in-memory clock, one request every ten seconds
 reached 300 after 2,990 seconds. The next request at 3,000 seconds returned
@@ -74,7 +79,7 @@ counters with other Workers. Give test environments their own IDs.
 Measured KV calls per successful request, shown as reads / writes.
 The counts include the actual profile or account operation.
 
-| Request | Current | Global first | Both stores |
+| Request | Baseline | Global first | Both stores |
 | --- | ---: | ---: | ---: |
 | Taiwan profile GET | 2 / 1 | 2 / 1 | 1 / 0 |
 | Taiwan profile PUT | 1 / 2 | 1 / 2 | 0 / 1 |

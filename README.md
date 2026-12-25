@@ -259,8 +259,7 @@ list remains intact. That character stays local until the player selects
 export a JSON backup before leaving the page.
 
 Deploy the updated Worker before publishing the static site. All endpoints
-use the existing `TCSTORE` binding. No existing KV keys need to move. Global
-requests use a separate per-IP counter and cannot spend the Taiwan counter.
+use the existing `TCSTORE` binding for player data. No existing keys need to move.
 A missing Global endpoint never redirects a save to the Taiwan endpoint.
 
 The Global client reads `GET /global/shared/{characterId}` independently of
@@ -269,6 +268,33 @@ returned. Management uses `POST /global/accounts` with the code in the
 JSON body. KV stores the member list under `global:account:{digest}` and a
 reverse index under `global:membership:{characterId}`. Both directions
 must agree before access. Existing profile keys and backups stay unchanged.
+
+### Worker rate limits
+
+Taiwan keeps its original KV counter and expiry. Global uses the native
+[Workers Rate Limiting API](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+through `GLOBAL_LIMITER`. Profiles, shared items and account management each
+have a separate per-IP threshold of 300 requests per 60 seconds per Cloudflare
+location. The native limit is approximate. Global requests never read or
+write KV rate counters. Preflight requests skip both limiters.
+
+A denied request returns 429. If the native binding is unavailable, Global
+returns 503 before accessing player data. The `global_rate_limit` events
+record only the route family and outcome. Neither case changes Taiwan's
+limiter. See the [rollout plan](docs/plans/2026-12-25-worker-rate-limiting.md)
+for capacity checks and rollback.
+
+Run these checks from the repository root after installing Worker dependencies
+with `npm ci --prefix worker`. After changing bindings, regenerate the checked-in
+declarations with `npm run types --prefix worker`.
+
+```bash
+npm run typecheck --prefix worker
+npm run deploy --prefix worker -- --dry-run
+```
+
+Before deploying, confirm that namespace `1635792732` is reserved for this
+limiter in the target account. Use independent IDs for other environments.
 
 ## Catalogs and offline tests
 
@@ -280,7 +306,8 @@ An explicit sale price takes effect on the first observation.
 
 Run `npm test` to check the saved catalogs, localized labels, price comparisons,
 profile migrations, synchronization and Worker routes. Importer tests use invented responses based on
-`scripts/fixtures/globalCatalog.ts`. Worker tests use an in-memory KV substitute.
+`scripts/fixtures/globalCatalog.ts`. Worker tests use in-memory KV and limiter
+substitutes.
 
 After `npm run build`, run `npm run test:storefront` with Playwright Chromium
 installed, or set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome. The tests

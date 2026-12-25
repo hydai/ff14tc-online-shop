@@ -478,11 +478,14 @@ function cloudService(profiles: Profile[], dropCreateResponse = false) {
   const values = new Map(profiles.map((p) => [
     (p.store === "global" ? "global:profile:" : "profile:") + p.id, JSON.stringify(p),
   ]));
-  const env = { TCSTORE: {
-    get: async (key: string) => values.get(key) ?? null,
-    put: async (key: string, value: string) => values.set(key, value),
-    delete: async (key: string) => values.delete(key),
-  } };
+  const env = {
+    GLOBAL_LIMITER: { limit: async () => ({ success: true }) },
+    TCSTORE: {
+      get: async (key: string) => values.get(key) ?? null,
+      put: async (key: string, value: string) => values.set(key, value),
+      delete: async (key: string) => values.delete(key),
+    },
+  };
   const worker: { fetch(request: Request, bindings: typeof env): Promise<Response> } =
     createRequire(join(process.cwd(), "worker/package.json"))("./src/index.ts").default;
   return async (t: TestContext, width: number) => {
