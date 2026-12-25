@@ -1,7 +1,8 @@
 # Global storefront acceptance, 2026-12-25
 
-The local release candidate passed the checks below. Production still serves
-the previous Worker. No deployment or catalog refresh was part of this check.
+The local release candidate passed the checks below. The
+[production Worker](#production-worker-release) went live before the Pages
+release. All checks used the existing catalogs.
 
 ## Catalogs and browser behavior
 
@@ -97,20 +98,31 @@ The 30-day window had 6,580 reads (810 misses) and 7,250 successful writes.
 No KV operation errors appeared. A KV miss and an HTTP 404 can have
 different causes. No individual paths or player identifiers were queried.
 
-### Release and rollback
+### Rollback target before the Global release
 
 Wrangler and the deployable versions list confirmed the Taiwan rollback
-target `b688bd9a-8f52-47d1-9aeb-8da684c96b1f`. Immediately before
-release, run `./node_modules/.bin/wrangler deployments status --json` in
-`worker/` and recheck the target's eligibility and the limiter namespace.
-If the live version has changed, refresh the baseline and rollback target
-first.
+target `b688bd9a-8f52-47d1-9aeb-8da684c96b1f` before and after this
+release. A [Worker rollback](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
+preserves KV records. That version has no Global endpoints, so pair it
+with the Taiwan-only site if a rollback becomes necessary. For future
+releases, check the current deployment and its eligibility again.
 
-Follow the [rollout plan](2026-12-25-worker-rate-limiting.md). Publish
-the Worker first and verify Taiwan sync and Global routes before pushing
-the Pages site to `master`. If Taiwan regresses, keep Pages on the old
-build and [roll back the Worker](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
-to the verified version. A rollback preserves KV records. The Taiwan-only
-version has no Global API, so restore a compatible site too if Pages has
-already changed. Leave the Taiwan limiter unchanged pending
-[issue #9](https://github.com/hydai/ff14tc-online-shop/issues/9).
+## Production Worker release
+
+At 15:26 UTC on 2026-12-25, Wrangler deployed the Worker from `c48ed93`.
+Cloudflare reported version 3, `2500b257-9956-4722-8ec4-d6c9e648f3f3`,
+serving 100% of traffic. The live metadata confirmed the original
+`TCSTORE`, the same compatibility date and the new `GLOBAL_LIMITER`
+in namespace `1635792732` with 300 requests per 60 seconds. Taiwan kept
+its existing limiter pending [issue #9](https://github.com/hydai/ff14tc-online-shop/issues/9).
+
+Before pushing the site, the live API passed the following checks.
+
+- Cross-origin preflights accepted profile writes for both stores and
+  Global account management.
+- Three temporary profiles used previously unused IDs. The untagged
+  Taiwan profile and a Global character with the same eight-character ID
+  retained their distinct purchases and wishlists after both were saved.
+- Linking the two Global profiles exposed the account-wide purchase.
+  The check dissolved the group, deleted only its own test profiles and
+  confirmed that the test records were absent and sharing was unlinked.
