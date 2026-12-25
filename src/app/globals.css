@@ -50,6 +50,11 @@
 }
 
 @layer base {
+  /* The TC subset lacks some Japanese glyphs. Select the system's Japanese
+     face for localized catalog text while retaining the TC interface font. */
+  [lang|="ja"] {
+    font-family: "Hiragino Sans", "Yu Gothic", "Noto Sans JP", "Meiryo", sans-serif;
+  }
   body {
     /* A faint aether glow at the top, then five tiled star layers. */
     background-color: #0B1121;

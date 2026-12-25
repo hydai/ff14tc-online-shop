@@ -1,12 +1,16 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { SyncStatus } from "@/hooks/useSync";
+import type { Market } from "@/types";
+import { currencyLabel, formatAmount } from "@/lib/priceUtils";
 import { CrystalIcon, HeartIcon } from "./icons";
-import ProfileManager from "./ProfileManager";
 import ProgressHud from "./ProgressHud";
 import SyncIndicator from "./SyncIndicator";
 
 interface HeaderProps {
+  market: Market;
+  profileControls?: ReactNode;
   purchased: number;
   total: number;
   wishlistCount: number;
@@ -14,7 +18,10 @@ interface HeaderProps {
   syncStatus: SyncStatus;
 }
 
-export default function Header({ purchased, total, wishlistCount, wishlistTotalCost, syncStatus }: HeaderProps) {
+export default function Header({
+  market, profileControls, purchased, total, wishlistCount, wishlistTotalCost, syncStatus,
+}: HeaderProps) {
+  const tc = market.store === "tc";
   return (
     <header className="relative z-40 border-b-[3px] border-gold bg-night-deep desk:sticky desk:top-0">
       <div className="shell flex flex-wrap items-center justify-between gap-x-7 gap-y-4 py-4">
@@ -23,13 +30,13 @@ export default function Header({ purchased, total, wishlistCount, wishlistTotalC
             <span className="inline-flex -skew-x-12 bg-gold py-1.5 pr-4 pl-3 text-gold-ink shadow-offset">
               <span className="inline-flex skew-x-12 items-center gap-2">
                 <CrystalIcon variant="brand" />
-                水晶商城
+                {tc ? "水晶商城" : "線上商城"}
               </span>
             </span>
             <span className="tracking-[0.04em]">清單</span>
           </h1>
           <span className="font-display text-[15px] font-extrabold tracking-[0.12em] text-mist">
-            FFXIV TC
+            {tc ? "FFXIV TC" : "FFXIV GLOBAL"}
           </span>
           <SyncIndicator status={syncStatus} />
         </div>
@@ -43,11 +50,11 @@ export default function Header({ purchased, total, wishlistCount, wishlistTotalC
               願望 <b className="font-black text-parchment">{wishlistCount.toLocaleString("en-US")}</b> 件
             </span>
             <span className="font-display text-[22px] font-black text-gold">
-              {wishlistTotalCost.toLocaleString("en-US")}
+              {formatAmount(wishlistTotalCost, market.currency)}
             </span>
-            <span className="text-[13px] font-bold text-mist">水晶</span>
+            <span className="text-[13px] font-bold text-mist">{currencyLabel(market.currency)}</span>
           </div>
-          <ProfileManager />
+          {profileControls}
         </div>
       </div>
     </header>

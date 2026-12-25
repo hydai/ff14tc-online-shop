@@ -23,6 +23,26 @@ export interface CrawlResult {
   items: StoreItem[];
 }
 
+// Keep the existing TC JSON and profile IDs unchanged. Global prices use
+// integer minor units, and the same product ID across all markets.
+export type GlobalMarket = { store: "global" } & (
+  | { lang: "ja-jp"; currency: "JPY" }
+  | { lang: "en-us"; currency: "USD" }
+  | { lang: "en-gb"; currency: "GBP" | "EUR" }
+  | { lang: "fr-fr" | "de-de"; currency: "EUR" }
+);
+
+export type Market = { store: "tc"; lang: "zh-TW"; currency: "crystal" } | GlobalMarket;
+
+export interface GlobalItem extends StoreItem {
+  id: `global:${number}`;
+  skuId: string;
+  regularPrice: number;
+  delivery: "account" | "character";
+}
+
+export type CatalogItem = StoreItem | GlobalItem;
+
 export interface Profile {
   id: string;            // 8-char alphanumeric (share code)
   name: string;          // Character name

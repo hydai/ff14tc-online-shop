@@ -1,18 +1,19 @@
 "use client";
 
-import type { StoreItem } from "@/types";
+import type { CatalogItem, Market } from "@/types";
 import ItemCard from "./ItemCard";
 
 interface ItemGridProps {
-  items: StoreItem[];
-  isPurchased: (id: string) => boolean;
-  isWishlisted: (id: string) => boolean;
+  market: Market;
+  items: CatalogItem[];
+  purchased: ReadonlySet<string>;
+  wishlist: ReadonlySet<string>;
   onToggle: (id: string) => void;
   onToggleWishlist: (id: string) => void;
   onReset: () => void;
 }
 
-export default function ItemGrid({ items, isPurchased, isWishlisted, onToggle, onToggleWishlist, onReset }: ItemGridProps) {
+export default function ItemGrid({ market, items, purchased, wishlist, onToggle, onToggleWishlist, onReset }: ItemGridProps) {
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center gap-4 border-2 border-dashed border-parchment/20 bg-panel px-5 py-[72px] text-center">
@@ -34,9 +35,10 @@ export default function ItemGrid({ items, isPurchased, isWishlisted, onToggle, o
       {items.map((item) => (
         <ItemCard
           key={item.id}
+          market={market}
           item={item}
-          purchased={isPurchased(item.id)}
-          isWishlisted={isWishlisted(item.id)}
+          purchased={purchased.has(item.id)}
+          isWishlisted={wishlist.has(item.id)}
           onToggle={() => onToggle(item.id)}
           onToggleWishlist={() => onToggleWishlist(item.id)}
         />

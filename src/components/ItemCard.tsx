@@ -1,11 +1,12 @@
 "use client";
 
-import type { StoreItem } from "@/types";
-import { getPreviousPrice, getPriceBadgeLabel, hasPriceChanged, hasPriceDropped } from "@/lib/priceUtils";
+import type { CatalogItem, Market } from "@/types";
+import { currencyLabel, formatAmount, getComparisonPrice, getPriceBadgeLabel, isOnSale } from "@/lib/priceUtils";
 import { CheckIcon, CrystalIcon, ExternalLinkIcon, HeartIcon } from "./icons";
 
 interface ItemCardProps {
-  item: StoreItem;
+  item: CatalogItem;
+  market: Market;
   purchased: boolean;
   isWishlisted: boolean;
   onToggle: () => void;
@@ -15,11 +16,14 @@ interface ItemCardProps {
 // The square inside a card button while the button is off.
 const SQUARE_OFF = "border-parchment/30 bg-night/72 text-parchment";
 
-export default function ItemCard({ item, purchased, isWishlisted, onToggle, onToggleWishlist }: ItemCardProps) {
-  const dropped = hasPriceDropped(item);
+export default function ItemCard({ item, market, purchased, isWishlisted, onToggle, onToggleWishlist }: ItemCardProps) {
+  const dropped = isOnSale(item);
   const badgeLabel = getPriceBadgeLabel(item);
-  const previousPrice = hasPriceChanged(item) ? getPreviousPrice(item) : null;
-  const price = item.price.toLocaleString("en-US");
+  const reference = getComparisonPrice(item);
+  const referencePrice = reference === null ? null : formatAmount(reference, market.currency);
+  const price = formatAmount(item.price, market.currency);
+  const unit = currencyLabel(market.currency);
+  const language = market.store === "global" ? market.lang : undefined;
   // The link shows only an icon, so its title names it for screen readers and is its tooltip.
   // With an aria-label as well, Chromium would read the same text again as the description.
   const storeLabel = `前往官網購買：${item.name}（另開分頁）`;
@@ -52,9 +56,9 @@ export default function ItemCard({ item, purchased, isWishlisted, onToggle, onTo
             </span>
           )}
         </div>
-        {badgeLabel && previousPrice !== null && (
+        {badgeLabel && referencePrice !== null && (
           <span
-            title={`原價 ${previousPrice.toLocaleString("en-US")} 水晶, 現價 ${price} 水晶`}
+            title={`原價 ${referencePrice} ${unit}, 現價 ${price} ${unit}`}
             className={`absolute -bottom-3 left-2.5 -skew-x-12 px-2.5 py-px font-display text-xl leading-[1.15] font-black shadow-badge ${
               dropped ? "bg-aether text-aether-ink" : "bg-tag text-parchment"
             }`}
@@ -97,9 +101,15 @@ export default function ItemCard({ item, purchased, isWishlisted, onToggle, onTo
       <div className="flex flex-1 flex-col gap-2 px-3 pt-[22px] pb-3">
         {/* `normal`, as in the design mockup: Tailwind's 1.5 makes the tag, and so every card, half a pixel taller. */}
         <span className="-skew-x-12 self-start bg-tag px-2 py-0.5 text-[11px] leading-[normal] font-black tracking-[0.06em] text-silver">
-          <span className="inline-block skew-x-12">{item.subCategoryName}</span>
+          <span lang={language} className="inline-block skew-x-12">{item.subCategoryName || item.mainCategoryName}</span>
         </span>
+        {"delivery" in item && (
+          <span className="text-xs font-bold text-mist">
+            {item.delivery === "account" ? "服務帳號共用" : "單一角色"}
+          </span>
+        )}
         <h3
+          lang={language}
           className={`line-clamp-2 min-h-[2.8em] text-[15px] leading-[1.4] font-black wrap-anywhere ${
             purchased ? "text-dim" : "text-parchment"
           }`}
@@ -109,13 +119,13 @@ export default function ItemCard({ item, purchased, isWishlisted, onToggle, onTo
         <div className="mt-auto flex items-center justify-between gap-2">
           {/* On the narrowest cards (150px) the two widest sale prices leave no room for the link, so there the struck price wraps under the price. */}
           <div className="flex flex-wrap items-center gap-x-2">
-            <CrystalIcon variant="price" />
+            {market.currency === "crystal" && <CrystalIcon variant="price" />}
             <span className={`font-display text-[28px] leading-none font-black ${priceColour}`}>{price}</span>
-            <span className="sr-only">水晶</span>
-            {previousPrice !== null && (
+            <span className={market.currency === "crystal" ? "sr-only" : "text-xs font-bold text-mist"}>{unit}</span>
+            {referencePrice !== null && (
               <>
                 <span className="sr-only">原價</span>
-                <s className="font-display text-[17px] font-bold text-dim">{previousPrice.toLocaleString("en-US")}</s>
+                <s className="font-display text-[17px] font-bold text-dim">{referencePrice}</s>
               </>
             )}
           </div>

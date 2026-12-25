@@ -4,6 +4,7 @@ import type { Category } from "@/lib/items";
 import { subCountKey, type CategoryCounts } from "@/lib/catalogStats";
 
 interface CategoryFilterProps {
+  language?: string;
   mainCategories: Category[];
   subCategories: Category[];
   selectedMain: string;
@@ -14,13 +15,14 @@ interface CategoryFilterProps {
 }
 
 interface TabProps {
+  language?: string;
   label: string;
   count: number;
   active: boolean;
   onClick: () => void;
 }
 
-function MainTab({ label, count, active, onClick }: TabProps) {
+function MainTab({ language, label, count, active, onClick }: TabProps) {
   return (
     <button
       type="button"
@@ -39,7 +41,7 @@ function MainTab({ label, count, active, onClick }: TabProps) {
       }`}
     >
       <span className="inline-flex skew-x-12 items-center gap-1.5">
-        <span>{label}</span>
+        <span lang={language}>{label}</span>
         <span className="font-display text-[17px] font-extrabold opacity-78">
           {count.toLocaleString("en-US")}
         </span>
@@ -48,7 +50,7 @@ function MainTab({ label, count, active, onClick }: TabProps) {
   );
 }
 
-function SubTab({ label, count, active, onClick }: TabProps) {
+function SubTab({ language, label, count, active, onClick }: TabProps) {
   return (
     <button
       type="button"
@@ -60,7 +62,7 @@ function SubTab({ label, count, active, onClick }: TabProps) {
           : "border-gold/22 bg-transparent text-parchment"
       }`}
     >
-      <span>{label}</span>
+      <span lang={language}>{label}</span>
       <span className="font-display text-base font-extrabold opacity-75">
         {count.toLocaleString("en-US")}
       </span>
@@ -69,6 +71,7 @@ function SubTab({ label, count, active, onClick }: TabProps) {
 }
 
 export default function CategoryFilter({
+  language,
   mainCategories,
   subCategories,
   selectedMain,
@@ -94,6 +97,7 @@ export default function CategoryFilter({
         {mainCategories.map((cat) => (
           <MainTab
             key={cat.id}
+            language={language}
             label={cat.name}
             count={counts.byMain[cat.id] ?? 0}
             active={selectedMain === cat.id}
@@ -112,6 +116,7 @@ export default function CategoryFilter({
           {subCategories.map((sub) => (
             <SubTab
               key={sub.id}
+              language={language}
               label={sub.name}
               count={counts.bySub[subCountKey(selectedMain, sub.id)] ?? 0}
               active={selectedSub === sub.id}

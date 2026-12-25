@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import {
   subscribe,
   getWishlistSnapshot,
@@ -16,19 +16,5 @@ function getServerSnapshot(): Set<string> {
 export function useWishlist() {
   const wishlist = useSyncExternalStore(subscribe, getWishlistSnapshot, getServerSnapshot);
 
-  const toggle = useCallback((id: string) => {
-    toggleWishlist(id);
-  }, []);
-
-  const isWishlisted = useCallback(
-    (id: string) => wishlist.has(id),
-    [wishlist]
-  );
-
-  return {
-    wishlist,
-    wishlistCount: wishlist.size,
-    toggle,
-    isWishlisted,
-  };
+  return { wishlist, toggle: toggleWishlist };
 }

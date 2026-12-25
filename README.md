@@ -69,6 +69,23 @@ npm run crawl
 
 The crawler outputs item data to `data/items.json`.
 
+## Catalogs and offline tests
+
+The public page loads only the Taiwan catalog. `createTcCatalog` reads the existing
+export and keeps product IDs, price history and profile share codes compatible
+with existing saves. The shared `Storefront` receives a catalog, saved item IDs
+and toggle handlers. The page owns storage and synchronization.
+
+`createGlobalCatalog` accepts an in-memory snapshot for one language and
+currency. Each product needs its category membership resolved before import.
+Global IDs use `global:<product ID>` across currencies. Store prices in integer
+minor units and pass a previous catalog of the same currency to retain history.
+An explicit sale price takes effect on the first observation.
+
+Run `npm test` to exercise both catalogs, including the Japanese/JPY and
+English/USD examples in `scripts/fixtures/globalCatalog.ts`. The examples use
+invented products and local images. No Global data is fetched or published.
+
 ## Project Structure
 
 ```
