@@ -20,6 +20,7 @@ const bigShoulders = Big_Shoulders({
   variable: "--font-big-shoulders",
   display: "swap",
   fallback: [],
+  adjustFontFallback: false,
 });
 
 // Only the profile panel's share code uses it, so don't load it with the page.
