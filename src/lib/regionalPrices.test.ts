@@ -13,13 +13,30 @@ function fixtures() {
   return { jp, us };
 }
 
+test("product names follow the pricing region until selected independently of the interface", () => {
+  const catalogs = fixtures();
+  const index = indexQuotes(catalogs, { "global:42": "破曉外套" });
+  const englishUi = localizeCatalog(catalogs, index, "jp", "en");
+  assert.equal(englishUi.categories[0].name, "Rides");
+  assert.equal(englishUi.items[0].name, "暁の剣士の服");
+  assert.equal(englishUi.items[0].nameLanguage, "ja-jp");
+  const japaneseUi = localizeCatalog(catalogs, index, "us", "ja");
+  assert.equal(japaneseUi.items[2].name, "Daybreak Coat");
+  assert.equal(japaneseUi.items[2].nameLanguage, "en-us");
+  const translated = localizeCatalog(catalogs, index, "us", "ja", "zh-TW");
+  assert.equal(translated.items[2].name, "破曉外套");
+  assert.equal(translated.items[2].nameLanguage, "zh-TW");
+  assert.deepEqual(translated.categories, japaneseUi.categories);
+  assert.equal(translated.items[2].detailUrl, catalogs.us.items[2].detailUrl);
+});
+
 test("language switches replace labels by ID without changing prices, filters or links", () => {
   const catalogs = fixtures();
   const { jp, us } = catalogs;
   const index = indexQuotes(catalogs);
   assert.equal(localizeCatalog(catalogs, index, "jp", "ja"), jp);
   assert.equal(localizeCatalog(catalogs, index, "us", "en"), us);
-  const english = localizeCatalog(catalogs, index, "jp", "en");
+  const english = localizeCatalog(catalogs, index, "jp", "en", "en");
   assert.equal(english.market, jp.market);
   assert.equal(english.items[0].name, "Daybreak Coat");
   assert.equal(english.items[0].nameLanguage, "en-us");
@@ -31,7 +48,7 @@ test("language switches replace labels by ID without changing prices, filters or
   assert.equal(english.items[0].regularPrice, 1600);
   assert.equal(english.items[0].priceHistory, jp.items[0].priceHistory);
   assert.equal(english.items[0].detailUrl, jp.items[0].detailUrl);
-  const japanese = localizeCatalog(catalogs, index, "us", "ja");
+  const japanese = localizeCatalog(catalogs, index, "us", "ja", "ja");
   assert.equal(japanese.items[2].name, "暁の剣士の服");
   assert.equal(japanese.items[2].price, 900);
   assert.equal(japanese.items[2].detailUrl, us.items[2].detailUrl);
@@ -51,7 +68,7 @@ test("Traditional Chinese names are aliases of Global IDs in either region", () 
 
   for (const region of ["jp", "us"] as const) {
     const original = catalogs[region];
-    const translated = localizeCatalog(catalogs, index, region, "zh-TW");
+    const translated = localizeCatalog(catalogs, index, region, "zh-TW", "zh-TW");
     assert.deepEqual(translated.items.map((item) => item.id), original.items.map((item) => item.id));
     const coat = translated.items.find((item) => item.id === "global:42")!;
     const listing = original.items.find((item) => item.id === coat.id)!;
@@ -74,11 +91,11 @@ test("an alias for a one-region item cannot introduce another quote or translate
   jp.categories[1].id = "999";
   jp.items[0].mainCategoryId = "999";
   const index = indexQuotes(catalogs, { "global:42": "破曉外套" });
-  const item = localizeCatalog(catalogs, index, "jp", "zh-TW").items[0];
+  const item = localizeCatalog(catalogs, index, "jp", "zh-TW", "zh-TW").items[0];
   assert.equal(item.name, "破曉外套");
   assert.equal(item.mainCategoryName, "衣装");
   assert.equal(item.categoryLanguage, "ja-jp");
-  assert.ok(!localizeCatalog(catalogs, index, "us", "zh-TW").items.some((other) => other.id === item.id));
+  assert.ok(!localizeCatalog(catalogs, index, "us", "zh-TW", "zh-TW").items.some((other) => other.id === item.id));
   assert.deepEqual(wishlistPrices(index, new Set([item.id])), {
     requested: 1, jp: { amount: 1200, count: 1 }, us: { amount: 0, count: 0 },
   });
@@ -107,7 +124,7 @@ test("missing regional listings fall back to native names and never count as fre
   catalogs.us.items.pop(); // Coat is JP only
   catalogs.jp.items.splice(1, 1); // Ride is US only
   const index = indexQuotes(catalogs);
-  const english = localizeCatalog(catalogs, index, "jp", "en");
+  const english = localizeCatalog(catalogs, index, "jp", "en", "en");
   assert.equal(english.items[0].name, "暁の剣士の服");
   assert.equal(english.items[0].nameLanguage, "ja-jp");
   assert.equal(index.get("global:42")?.us, undefined);

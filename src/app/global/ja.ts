@@ -4,8 +4,9 @@ import type { AccountText } from "./accountText";
 export const ja: StoreText = {
   title: "FFXIV オンラインストア チェックリスト",
   store: "ストア", list: "リスト", selector: "ストアの選択",
-  tc: "台湾版", jp: "日本", us: "アメリカ",
-  language: "表示言語", date: "更新。最新の価格とセール情報は公式ストアをご確認ください。",
+  tc: "台湾版", global: "グローバル版", jp: "日本", us: "アメリカ", region: "価格の地域",
+  language: "表示言語", productLanguage: "商品名の言語", updated: "更新",
+  date: "最新の価格とセール情報は公式ストアをご確認ください。",
   purchased: "購入済み", wishes: "ほしい物", unit: "件",
   status: {
     local: "端末のみ", temporary: "未保存", synced: "同期済み",

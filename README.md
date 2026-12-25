@@ -5,7 +5,8 @@ Online Store catalogs. Track purchases and plan a wishlist.
 
 ## Features
 
-- Browse the Taiwan store at `/`, Japan at `/global/#jp` and the US at `/global/#us`
+- Choose Taiwan or Global at `/` and switch stores from the character menu
+- Set the Global interface and product languages independently of the pricing region
 - Search by Traditional Chinese, Japanese or English product name in either Global region
 - Filter by hierarchical main/sub-category navigation
 - Track purchased items with persistent local storage
@@ -117,10 +118,10 @@ products alongside their Japanese and English names. The
 [ID pairs](data/product-mapping.json) link a full Taiwan `item.id` to one
 Global product ID shared by Japan and the US. A sale can change the Taiwan
 listing URL, and different products can share a short code such as `P0003`.
-The Global page joins these IDs during static export and sends only the
-matched Traditional Chinese names keyed by Global ID to the browser. The
-Taiwan page stays independent. Prices, purchases, wishlists, characters
-and share codes stay with their original store.
+The home page includes the Taiwan catalog. Opening Global loads the regional
+catalogs and matches reviewed Traditional Chinese names by Global ID.
+Prices, purchases, wishlists, characters and share codes stay with their
+original store.
 
 After refreshing either catalog, run `npm run mapping:report` to regenerate
 the CSV offline and list new Taiwan IDs. Compare all three names, category,
@@ -133,12 +134,18 @@ run `npm test`. Commit the mapping, review queue and report together.
 
 ## Global language and prices
 
-The Global language menu defaults to Traditional Chinese. It uses reviewed
-Taiwan product names and [translated Global categories](src/lib/globalCategories.ts).
-Japanese and English use the corresponding regional labels. Products and
-categories without a translation keep the selected region's original name.
-The browser remembers the language in `ffxiv-global-language`. Switching
-languages keeps the store, prices, links, filters and active character.
+In the Global character menu, **介面語言** controls the interface and category
+labels. The first visit uses the welcome screen's language. Existing browsers
+can still use `ffxiv-global-language` as their interface preference.
+**商品語言** controls product names. Names follow the pricing region by default,
+Japanese for Japan and English for the US. Once you choose a product
+language, it stays selected across regions. The browser saves the two
+choices in `ffxiv-global-ui-language` and `ffxiv-global-product-language`.
+
+Both menus offer Traditional Chinese, Japanese and English. Traditional
+Chinese uses reviewed Taiwan names and [translated Global categories](src/lib/globalCategories.ts).
+Missing translations keep the selected region's original name. Changing
+either language preserves prices, links, filters and the active character.
 
 Search matches all three languages in either region, regardless of the
 display language. It ignores case and character width. For example,
@@ -158,12 +165,22 @@ saved. Prices and regional availability come from the monthly catalog.
 
 ## Store selection and profiles
 
-The root page always opens Taiwan and loads only its catalog. Open **FFXIV TC**
-in the header to choose Japan or the US. Visiting Global or changing its
-language never redirects a Taiwan bookmark. The Global route defaults to
-Japan. Both Global regions use the same characters,
-and each character has its own purchases and wishlist. Changing regions
-updates the names, totals and official store links.
+Both stores open at `/`. On a first visit, the browser's preferred supported
+language sets the welcome screen language. You can change it before choosing
+**繁中服** (Taiwan) or **國際服** (Global). Taiwan always uses Traditional Chinese.
+The site waits for a choice before loading profiles or starting sync.
+The character menu at the top right lets you switch at any time.
+
+The browser remembers the last choice in `ffxiv-store`. Without a saved
+choice, existing Taiwan profiles or legacy lists open Taiwan directly.
+Browsers with only Global data open Global. If storage is blocked, the
+selection lasts for the current visit.
+
+Global defaults to Japan. **計價地區** switches between Japan (JPY) and the
+US (USD) and saves the region in `ffxiv-global-region`. Both regions share
+the same characters, purchases and wishlists. Prices, totals and official
+links follow the selected region. The header shows the catalog update
+time in Taipei time (UTC+8).
 
 | Store | Local storage | Share code | Worker endpoint | KV key |
 | --- | --- | --- | --- | --- |
@@ -315,7 +332,8 @@ substitutes.
 After `npm run build`, run `npm run test:storefront` with Playwright Chromium
 installed, or set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome. The tests
 load the static export locally and intercept image and profile requests. They
-cover existing Taiwan saves, JSON backups, eight-character codes, search,
+cover the multilingual welcome screen, stored choices, independent language
+settings, existing Taiwan saves, JSON backups, eight-character codes, search,
 filters and store isolation. The cross-store test runs the Worker with
 two characters that share the same eight-character ID. It enables a Global
 group, switches back to Taiwan, advances the clock and checks that only

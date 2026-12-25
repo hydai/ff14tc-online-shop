@@ -4,7 +4,6 @@ import { useStoreLanguage } from "./StoreLanguage";
 import { memo, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SyncStatus } from "@/lib/profileStore";
 import type { GlobalItem } from "@/types";
-import StoreSwitcher from "@/components/StoreSwitcher";
 import { countTracked, wishlistTotal, type Catalog } from "@/lib/items";
 import { getCategoryCounts, getSaleSummary } from "@/lib/catalogStats";
 import { isOnSale } from "@/lib/priceUtils";
@@ -38,6 +37,7 @@ export default function Storefront({ syncStatus, headerControls, ...browser }: S
     <>
       <Header
         market={market}
+        crawledAt={catalog.crawledAt}
         controls={headerControls}
         purchased={countTracked(market, purchased)}
         total={items.length}
@@ -129,7 +129,6 @@ const CatalogBrowser = memo(function CatalogBrowser({ catalog, purchased, shared
 
   return (
     <main className="shell flex flex-col gap-[18px] pt-6">
-      {market.store === "global" && <StoreSwitcher market={market} crawledAt={catalog.crawledAt} />}
       <div className={comparison
         ? "grid grid-cols-3 items-center gap-1.5 sm:flex sm:flex-wrap sm:gap-3"
         : "flex flex-wrap items-center gap-3"}>

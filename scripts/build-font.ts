@@ -69,7 +69,7 @@ export async function loadSourceFont({
 function readSourceFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: "utf-8" })
     // Japanese interface text uses the system Japanese font, like product names.
-    .filter((file) => file !== join("app", "global", "ja.ts"))
+    .filter((file) => file !== join("app", "global", "ja.ts") && !file.endsWith(".ja.tsx"))
     .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
     .map((file) => readFileSync(join(dir, file), "utf-8"));
 }

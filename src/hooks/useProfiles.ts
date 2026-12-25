@@ -9,13 +9,14 @@ const controllers = {
   global: new ProfileController("global"),
 };
 
-export function useProfiles(store: Store) {
+export function useProfiles(store: Store, active = true) {
   const controller = controllers[store];
   const { data, status } = useSyncExternalStore(
     controller.subscribe, controller.getSnapshot, controller.getServerSnapshot,
   );
 
   useEffect(() => {
+    if (!active) return;
     controller.load();
     const pull = () => void controller.pull();
     const pageHidden = () => controller.leave(true);
@@ -33,7 +34,7 @@ export function useProfiles(store: Store) {
       window.removeEventListener("pagehide", pageHidden);
       controller.leave();
     };
-  }, [controller]);
+  }, [active, controller]);
 
   const activeProfile = data.profiles.find((profile) => profile.id === data.activeProfileId);
   const purchased = useMemo(() => new Set(activeProfile?.purchased), [activeProfile]);

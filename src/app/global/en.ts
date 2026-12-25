@@ -4,8 +4,9 @@ import type { AccountText } from "./accountText";
 export const en: StoreText = {
   title: "FFXIV Online Store Checklist",
   store: "Store", list: "Checklist", selector: "Storefront",
-  tc: "Taiwan", jp: "Japan", us: "United States",
-  language: "Language", date: "· Check the official store for current prices and offers.",
+  tc: "Taiwan", global: "Global", jp: "Japan", us: "United States", region: "Pricing region",
+  language: "Interface language", productLanguage: "Product language", updated: "Updated",
+  date: "Check the official store for current prices and offers.",
   purchased: "Purchased", wishes: "Wishlist", unit: "",
   status: {
     local: "Local only", temporary: "Unsaved", synced: "Synced",

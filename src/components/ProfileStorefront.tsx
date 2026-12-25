@@ -7,8 +7,8 @@ import type { Catalog } from "@/lib/items";
 import ProfileManager from "./ProfileManager";
 import Storefront from "./Storefront";
 
-export default function ProfileStorefront({ catalog }: { catalog: Catalog }) {
-  const profiles = useProfiles(catalog.market.store);
+export default function ProfileStorefront({ catalog, active }: { catalog: Catalog; active: boolean }) {
+  const profiles = useProfiles(catalog.market.store, active);
   return <ProfileView catalog={catalog} profiles={profiles} />;
 }
 

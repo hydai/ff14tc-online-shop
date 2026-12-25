@@ -55,6 +55,9 @@
   html {
     color-scheme: dark; /* the page is dark only, so native scrollbars and controls must be too */
   }
+  html:has(dialog:modal) {
+    overflow: hidden;
+  }
   /* The TC subset lacks some Japanese glyphs. Select the system's Japanese
      face for localized catalog text while retaining the TC interface font. */
   [lang|="ja"] {

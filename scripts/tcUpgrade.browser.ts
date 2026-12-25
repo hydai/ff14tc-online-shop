@@ -66,7 +66,7 @@ async function edit(page: Page, change: () => Promise<void>, prefix = ""): Promi
 }
 
 test("an open Taiwan release keeps syncing through a Worker upgrade alongside Global", async (t) => {
-  assert.ok(existsSync("out/global/index.html"), "Run npm run build to export the Global tab first");
+  assert.ok(existsSync("out/index.html"), "Run npm run build to export the storefront first");
   const dir = buildRelease(t);
   const { items } = JSON.parse(readFileSync(join(dir, "data/items.json"), "utf8"));
   // Only share the emulator if the two releases actually bind the same namespace.
@@ -112,7 +112,7 @@ test("an open Taiwan release keeps syncing through a Worker upgrade alongside Gl
       }
       return route.fulfill({ path: join(root, url.pathname, url.pathname.endsWith("/") ? "index.html" : "") });
     });
-    await page.goto(site + (global ? "/global/#jp" : "/"));
+    await page.goto(site + "/");
     if (!global) await page.waitForFunction((k) => !!localStorage.getItem(k), key);
     return page;
   }
@@ -179,9 +179,12 @@ test("an open Taiwan release keeps syncing through a Worker upgrade alongside Gl
   await restore.close();
 
   const twin = { id, name: "國際光戰", store: "global", purchased: [], wishlist: [], updatedAt: 1 };
-  await old.evaluate((profile) => localStorage.setItem("ffxiv-global-profiles", JSON.stringify({
-    version: 1, activeProfileId: profile.id, profiles: [profile],
-  })), twin);
+  await old.evaluate((profile) => {
+    localStorage.setItem("ffxiv-store", "global");
+    localStorage.setItem("ffxiv-global-profiles", JSON.stringify({
+      version: 1, activeProfileId: profile.id, profiles: [profile],
+    }));
+  }, twin);
   const global = await tab(desktop, true);
   await global.getByText("已同步", { exact: true }).waitFor();
   const [changed, international] = await Promise.all([

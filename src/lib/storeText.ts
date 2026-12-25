@@ -3,8 +3,9 @@ export type Language = "zh-TW" | "ja" | "en";
 export const zhTW = {
   title: "FFXIV 國際服線上商城清單",
   store: "線上商城", list: "清單", selector: "商城版本",
-  tc: "繁中服", jp: "國際服・日區", us: "國際服・美區",
-  language: "介面語言", date: "更新，價格與優惠以官網為準。",
+  tc: "繁中服", global: "國際服", jp: "日區", us: "美區", region: "計價地區",
+  language: "介面語言", productLanguage: "商品語言", updated: "更新",
+  date: "價格與優惠以官網為準。",
   purchased: "已購買", wishes: "願望", unit: "件",
   status: {
     local: "僅存本機", temporary: "僅暫存於本頁", synced: "已同步",
@@ -39,7 +40,7 @@ export const zhTW = {
   note: "依自填匯率估算，未含手續費。可購買的地區依帳號設定而定。",
   profiles: "國際服角色管理", noProfile: "未選擇角色", defaultName: "光之戰士",
   unsaved: "無法儲存變更，請在離開前匯出 JSON 備份。",
-  shared: "日區與美區共用角色清單。新角色會自動同步至雲端。",
+  shared: "日區與美區共用角色，新角色會自動同步至雲端。",
   characters: "角色列表", newName: "新的角色名稱", rename: "重新命名", remove: "刪除",
   confirm: (name: string) => `確定要刪除「${name}」嗎？`,
   name: "角色名稱", add: "新增", addCharacter: "新增角色",

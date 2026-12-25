@@ -1,6 +1,7 @@
 "use client";
 
 import { useStoreLanguage } from "./StoreLanguage";
+import StoreSwitcher, { useStoreMenu } from "./StoreSwitcher";
 import { useState, useRef, useEffect, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { useProfiles } from "@/hooks/useProfiles";
@@ -25,10 +26,10 @@ type Props = Pick<ReturnType<typeof useProfiles>, "controller" | "data" | "activ
 export default function ProfileManager({ controller, data, activeProfile, status, children, onRemove }: Props) {
   const { profiles } = data;
   const { store } = controller;
-  const { text, language } = useStoreLanguage();
+  const { text, language, settings } = useStoreLanguage();
   const separator = language === "en" ? " " : "：";
   const code = activeProfile && shareCode(store, activeProfile.id);
-  const [open, setOpen] = useState(false);
+  const { open, setOpen } = useStoreMenu();
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -54,7 +55,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
     }
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
-  }, [open]);
+  }, [open, setOpen]);
 
   // Focus input when creating
   useEffect(() => {
@@ -135,7 +136,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
     // From 640px the panel is right-aligned under the button; ml-auto pushes the button to the right
     // end of its row when it wraps alone, so the panel can't run off the left edge.
     <div
-      className="sm:relative sm:ml-auto"
+      className="ml-auto sm:relative"
       ref={panelRef}
       onKeyDown={(e) => {
         // Not while an IME is composing: Escape cancels the composition there.
@@ -158,16 +159,21 @@ export default function ProfileManager({ controller, data, activeProfile, status
         aria-expanded={open}
         // The panel is only rendered while open, and aria-controls must point at an element that exists.
         aria-controls={open ? "profile-panel" : undefined}
-        className="flex h-11 cursor-pointer items-center gap-2.5 border-2 border-gold/22 bg-panel pr-3 pl-1 text-sm font-bold text-parchment hover:border-gold"
+        className="flex h-11 cursor-pointer items-center gap-1.5 border-2 border-gold/30 bg-panel pr-2 pl-1 text-[13px] font-bold text-parchment hover:border-gold aria-expanded:border-gold sm:gap-2 sm:pr-2.5 sm:text-sm"
       >
         {/* Hidden from screen readers: it only repeats the first character of the name beside it. */}
         <span
           aria-hidden="true"
-          className="grid size-8 place-items-center bg-gold text-[15px] font-black text-gold-ink"
+          className="grid size-8 place-items-center bg-gold text-[15px] font-black text-gold-ink max-[360px]:hidden"
         >
           {avatarLetter || <PersonIcon className="size-4" />}
         </span>
-        <span className="max-w-[120px] truncate">{activeProfile ? getDisplayName(activeProfile.name) : text.noProfile}</span>
+        <span className="flex min-w-0 flex-col items-start gap-0.5 leading-tight">
+          <span className="text-[11px] font-bold text-gold">
+            {settings ? `${text.global} · ${language === "zh-TW" ? text[settings.region] : settings.region.toUpperCase()}` : text.tc}
+          </span>
+          <span className="max-w-[110px] truncate sm:max-w-[120px]">{activeProfile ? getDisplayName(activeProfile.name) : text.noProfile}</span>
+        </span>
         <ChevronIcon className={`size-3 text-gold ${open ? "rotate-180" : ""}`} />
       </button>
 
@@ -175,9 +181,9 @@ export default function ProfileManager({ controller, data, activeProfile, status
         // scroll-py-3.5: when Tab scrolls the panel, the focused control stops 14px from the edge, so its focus ring isn't cut off.
         <div
           id="profile-panel"
-          className={`absolute top-full z-50 mt-2 inset-x-[clamp(16px,3vw,40px)] sm:inset-x-auto sm:right-0 sm:w-80 flex max-h-[80vh] flex-col gap-3.5 overflow-y-auto scroll-py-3.5 border-2 border-gold/22 bg-panel p-3.5 shadow-panel${store === "global" ? " *:shrink-0" : ""}`}
+          className="absolute top-full z-50 mt-2 inset-x-[clamp(16px,3vw,40px)] sm:mt-6 sm:inset-x-auto sm:right-0 sm:w-[360px] flex max-h-[min(80dvh,calc(100dvh-6.5rem))] flex-col gap-3.5 overflow-y-auto scroll-py-3.5 border-2 border-gold/30 bg-panel p-3.5 shadow-panel *:shrink-0"
         >
-          {store === "global" && <p className={SECTION_LABEL}>{text.profiles}</p>}
+          <StoreSwitcher store={store} />
           {status === "temporary" ? (
             <p className="text-sm text-danger">{text.unsaved}</p>
           ) : store === "global" && (

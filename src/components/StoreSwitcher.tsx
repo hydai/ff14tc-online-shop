@@ -1,117 +1,102 @@
-import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import type { GlobalMarket } from "@/types";
+"use client";
+
+import { createContext, useContext, useState, type ReactNode } from "react";
+import type { Store } from "@/types";
+import type { Region } from "@/lib/regionalPrices";
 import type { Language } from "@/lib/storeText";
 import { useStoreLanguage } from "./StoreLanguage";
-import { ChevronIcon } from "./icons";
+import { CheckIcon, ChevronIcon } from "./icons";
 
-const options = [
-  { label: "tc", currency: "crystal", unit: "TC", path: "/" },
-  { label: "jp", currency: "JPY", unit: "JPY", path: "#jp" },
-  { label: "us", currency: "USD", unit: "USD", path: "#us" },
-] as const;
+interface StoreMenu {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  selectStore: (store: Store) => void;
+}
 
-// Use the existing TC header label so the search bar and product grid stay put.
-// Only mount the links after an explicit request to change stores.
-export function TaiwanStoreMenu() {
-  const { text } = useStoreLanguage();
+const StoreMenuContext = createContext<StoreMenu | null>(null);
+
+// Only the open state survives a store switch. Character forms and pending
+// imports belong to the original store's ProfileManager.
+export function StoreMenuProvider({ selectStore, children }: Pick<StoreMenu, "selectStore"> & { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const menu = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
+  return <StoreMenuContext value={{ open, setOpen, selectStore }}>{children}</StoreMenuContext>;
+}
 
-  useEffect(() => {
-    if (!open) return;
-    function closeOutside(event: Event) {
-      if (!menu.current?.contains(event.target as Node)) setOpen(false);
-    }
-    document.addEventListener("pointerdown", closeOutside);
-    document.addEventListener("focusin", closeOutside);
-    return () => {
-      document.removeEventListener("pointerdown", closeOutside);
-      document.removeEventListener("focusin", closeOutside);
-    };
-  }, [open]);
+export function useStoreMenu() {
+  const menu = useContext(StoreMenuContext);
+  if (!menu) throw new Error("The character menu needs a StoreMenuProvider");
+  return menu;
+}
 
+interface SettingProps<T extends string> {
+  id: string;
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  children: ReactNode;
+}
+
+function Setting<T extends string>({ id, label, value, onChange, children }: SettingProps<T>) {
   return (
-    <div ref={menu} className="sm:relative" onKeyDown={(event) => {
-      if (open && event.key === "Escape") {
-        setOpen(false);
-        trigger.current?.focus();
-      }
-    }}>
-      <button
-        ref={trigger}
-        type="button"
-        aria-expanded={open}
-        aria-controls={open ? "tc-store-menu" : undefined}
-        aria-label={`FFXIV TC · ${text.selector}`}
-        onClick={() => setOpen(!open)}
-        className="-my-3 -mr-3 flex cursor-pointer items-center gap-0.5 py-3 font-display text-[15px] font-extrabold tracking-[0.12em] text-mist hover:text-gold"
-      >
-        FFXIV TC
-        <ChevronIcon className={`size-2.5 text-gold ${open ? "rotate-180" : ""}`} />
-      </button>
-      {open && (
-        <nav id="tc-store-menu" aria-label={text.selector}
-          className="absolute inset-x-[clamp(16px,3vw,40px)] top-full z-50 mt-3 border-2 border-gold/22 bg-panel p-2 shadow-panel sm:inset-x-auto sm:left-0 sm:w-52">
-          {options.map(({ label, currency, unit, path }) => {
-            const title = <>{text[label]}<span className="font-display text-base">{unit}</span></>;
-            const style = "flex min-h-11 items-center justify-between px-3 text-sm font-bold";
-            return currency === "crystal"
-              ? <button key={label} type="button" aria-current="page"
-                  className={`${style} w-full cursor-pointer bg-gold text-gold-ink`}
-                  onClick={() => { setOpen(false); trigger.current?.focus(); }}>{title}</button>
-              : <Link key={label} href={`/global/${path}`} prefetch={false}
-                  className={`${style} hover:bg-panel-hover hover:text-gold`}>{title}</Link>;
-          })}
-        </nav>
-      )}
-    </div>
+    <label className="flex min-w-0 flex-col gap-1.5 text-xs font-bold text-mist">
+      {label}
+      <span className="relative">
+        <select id={id} value={value} onChange={(event) => onChange(event.target.value as T)}
+          className="h-11 w-full cursor-pointer appearance-none border border-gold/30 bg-night px-3 pr-8 text-sm font-bold text-parchment hover:border-gold">
+          {children}
+        </select>
+        <ChevronIcon className="pointer-events-none absolute top-1/2 right-3 size-3 -translate-y-1/2 text-gold" />
+      </span>
+    </label>
   );
 }
 
-export default function StoreSwitcher({ market, crawledAt }: { market: GlobalMarket; crawledAt: string }) {
-  const { language, text, changeLanguage } = useStoreLanguage();
+export const languageOptions = (
+  <>
+    <option value="zh-TW" lang="zh-TW">繁體中文</option>
+    <option value="ja" lang="ja">日本語</option>
+    <option value="en" lang="en">English</option>
+  </>
+);
+
+export default function StoreSwitcher({ store }: { store: Store }) {
+  const { selectStore } = useStoreMenu();
+  const { text, language, settings } = useStoreLanguage();
+
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <nav aria-label={text.selector} className="flex w-full gap-1.5 sm:w-auto">
-        {options.map(({ label, currency, unit, path }) => {
-          const props = {
-            "aria-current": market.currency === currency ? "page" as const : undefined,
-            className: `inline-flex min-h-11 flex-auto flex-col items-center justify-center gap-x-2 border-2 px-1 py-1 text-[13px] font-black whitespace-nowrap hover:border-gold sm:flex-row sm:px-4 sm:text-sm ${
-              market.currency === currency
-                ? "border-gold bg-gold text-gold-ink"
-                : "border-gold/30 bg-panel"
-            }`,
-          };
-          const title = <>{text[label]}<span className="font-display text-base leading-none">{unit}</span></>;
-          // Keep the current filters and profile mounted across Global regions.
-          if (currency !== "crystal") {
-            return <a key={currency} href={path} {...props}>{title}</a>;
-          }
-          return <Link key={currency} href={path} prefetch={false} {...props}>{title}</Link>;
+    <div className="flex flex-col gap-3 border-b border-gold/20 pb-4">
+      <div role="group" aria-label={text.selector} className="grid grid-cols-2 gap-1 border border-gold/25 bg-night p-1">
+        {(["tc", "global"] as const).map((option) => {
+          const active = store === option;
+          return (
+            <button key={option} type="button" aria-pressed={active} autoFocus={active}
+              onClick={() => { if (!active) selectStore(option); }}
+              className={`flex min-h-11 cursor-pointer items-center justify-center gap-1.5 text-sm font-black ${
+                active ? "bg-gold text-gold-ink" : "text-mist hover:bg-panel-hover hover:text-parchment"
+              }`}>
+              {active && <CheckIcon className="size-4" />}
+              {text[option]}
+            </button>
+          );
         })}
-      </nav>
-      {changeLanguage && (
-        <label className="inline-flex items-center gap-2 text-sm font-bold text-mist max-sm:order-last">
-          <span className="max-sm:sr-only">{text.language}</span>
-          <select
-            className="h-11 cursor-pointer border-2 border-gold/30 bg-panel px-2 text-parchment hover:border-gold"
-            value={language}
-            onChange={(event) => changeLanguage(event.target.value as Language)}
-          >
-            <option value="zh-TW" lang="zh-TW">繁體中文</option>
-            <option value="ja" lang="ja">日本語</option>
-            <option value="en" lang="en">English</option>
-          </select>
-        </label>
+      </div>
+      {settings && (
+        <>
+          <Setting<Region> id="store-region" label={text.region} value={settings.region} onChange={settings.changeRegion}>
+            <option value="jp">{text.jp} · JPY</option>
+            <option value="us">{text.us} · USD</option>
+          </Setting>
+          <div className="grid grid-cols-2 gap-3">
+            <Setting<Language> id="ui-language" label={text.language} value={language} onChange={settings.changeLanguage}>
+              {languageOptions}
+            </Setting>
+            <Setting<Language> id="product-language" label={text.productLanguage} value={settings.productLanguage}
+              onChange={settings.changeProductLanguage}>
+              {languageOptions}
+            </Setting>
+          </div>
+        </>
       )}
-      <p className="text-xs text-mist max-sm:flex-1 sm:text-[13px]">
-        <time dateTime={crawledAt}>
-          {new Date(crawledAt).toLocaleDateString(language, { timeZone: "Asia/Taipei" })}
-        </time>
-        {" "}{text.date}
-      </p>
     </div>
   );
 }

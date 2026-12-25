@@ -1,25 +1,27 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import data from "../data/global.json";
 import tc from "../data/items.json";
 import mapping from "../data/product-mapping.json";
 import { accountGroupsKey } from "../src/lib/accountGroups";
 import { accountsKey } from "../src/app/global/managedAccounts";
-import type { Profile } from "../src/types";
+import type { Profile, Store } from "../src/types";
+import type { Language } from "../src/lib/storeText";
+import type { Region } from "../src/lib/regionalPrices";
 
 const base = "https://shop.test";
 const tcNames = new Map(tc.items.map((item) => [item.id, item.name]));
 const traditionalNames = new Map(Object.entries(mapping).map(([id, globalId]) => [globalId, tcNames.get(id)!]));
 
 // Exercise the actual static export without a web server or external requests.
-async function openStore(t: TestContext, width = 390) {
+async function openStore(t: TestContext, width = 390, locale = "zh-TW") {
   const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
   t.after(() => browser.close());
-  const context = await browser.newContext({ viewport: { width, height: 844 }, serviceWorkers: "block" });
+  const context = await browser.newContext({ locale, viewport: { width, height: 844 }, serviceWorkers: "block" });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   const remote = new Map<string, Profile>();
@@ -63,6 +65,124 @@ async function openStore(t: TestContext, width = 390) {
   return { page, remote, writes, reads, errors, requests };
 }
 
+// A returning Global player. Never overwrite changes made before a reload.
+async function visitGlobal(page: Page, region: Region) {
+  await page.addInitScript((region) => {
+    if (localStorage.getItem("ffxiv-store") !== null) return;
+    localStorage.setItem("ffxiv-store", "global");
+    localStorage.setItem("ffxiv-global-region", region);
+  }, region);
+  await page.goto(base);
+  await page.locator("main [role=switch]").nth(2).waitFor();
+}
+
+async function switchStore(page: Page, next: Store) {
+  const toggle = page.locator("#profile-toggle");
+  await toggle.click();
+  const selector = page.locator("#profile-panel [role=group]").first();
+  const choices = selector.getByRole("button");
+  assert.equal(await choices.count(), 2);
+  await choices.nth(next === "tc" ? 0 : 1).click();
+  await page.locator("#store-region").waitFor({ state: next === "tc" ? "detached" : "visible" });
+  assert.equal(await choices.nth(next === "tc" ? 0 : 1).getAttribute("aria-pressed"), "true");
+  await toggle.click();
+  assert.equal(page.url(), base + "/");
+}
+
+async function settings(page: Page, options: { region?: Region; ui?: Language; product?: Language }) {
+  const toggle = page.locator("#profile-toggle");
+  await toggle.click();
+  if (options.region) await page.locator("#store-region").selectOption(options.region);
+  if (options.ui) await page.locator("#ui-language").selectOption(options.ui);
+  if (options.product) await page.locator("#product-language").selectOption(options.product);
+  await toggle.click();
+}
+
+test("first visit requires a store before loading any profiles and remembers the last choice", async (t) => {
+  const { page, requests, reads, writes, errors } = await openStore(t, 320, "ja-JP");
+  await page.goto(base);
+  const dialog = page.getByRole("dialog");
+  const language = dialog.getByRole("combobox");
+  assert.equal(await language.inputValue(), "ja");
+  assert.equal(await dialog.getAttribute("lang"), "ja");
+  assert.equal(await dialog.getByRole("button").count(), 2);
+  await dialog.getByRole("button", { name: "グローバル版" }).waitFor();
+  await dialog.getByText("日本 JPY・米国 USD").waitFor();
+  await page.keyboard.press("Escape");
+  assert.ok(await dialog.isVisible());
+  assert.ok(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth));
+  await language.selectOption("zh-TW");
+  await dialog.getByRole("button", { name: "繁中服" }).waitFor();
+  await language.selectOption("en");
+  await dialog.getByText("Japan (JPY) · US (USD)").waitFor();
+  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), []);
+  assert.equal([...requests].some((url) => url.includes("finalfantasyxiv.com")), false);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(writes, []);
+  await dialog.getByRole("button", { name: "Global" }).click();
+  await page.getByRole("switch", { name: "Compare prices" }).waitFor();
+  assert.equal(await dialog.count(), 0);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-tc-profiles")), null);
+  assert.equal(await page.locator("header time").getAttribute("datetime"), data.jp.crawledAt);
+  await page.locator("#profile-toggle").click();
+  assert.equal(await page.locator("#store-region").inputValue(), "jp");
+  assert.equal(await page.locator("#ui-language").inputValue(), "en");
+  assert.equal(await page.locator("#product-language").inputValue(), "ja");
+  assert.equal(await page.locator("article h3").first().innerText(), data.jp.items[0].name);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-global-product-language")), null);
+  await page.locator("#store-region").selectOption("us");
+  assert.equal(await page.locator("#product-language").inputValue(), "en");
+  assert.equal(await page.locator("article h3").first().innerText(), data.us.items[0].name);
+  await page.locator("#product-language").selectOption("ja");
+  await page.locator("#store-region").selectOption("jp");
+  await page.locator("#store-region").selectOption("us");
+  assert.equal(await page.locator("#product-language").inputValue(), "ja");
+  await page.reload();
+  await page.getByRole("switch", { name: "Compare prices" }).waitFor();
+  assert.equal(await dialog.count(), 0);
+  const item = data.us.items[0];
+  assert.equal(await page.locator("article h3").first().innerText(), data.jp.items.find((p) => p.id === item.id)?.name ?? item.name);
+  assert.equal(await page.locator("article a").first().getAttribute("href"), item.detailUrl);
+  await switchStore(page, "tc");
+  await page.reload();
+  await page.locator("#profile-toggle:not([inert] *)").click();
+  assert.equal(await dialog.count(), 0);
+  assert.equal(await page.locator("header time").getAttribute("datetime"), tc.crawledAt);
+  assert.equal(await page.locator("select").count(), 0);
+  assert.equal(await page.locator("#profile-panel [aria-pressed=true]").innerText(), "繁中服");
+  assert.equal(page.url(), base + "/");
+  assert.equal(existsSync("out/global/index.html"), false);
+  assert.deepEqual([...errors, ...reads, ...writes], []);
+});
+
+test("an English welcome can open Taiwan without changing its language or creating Global data", async (t) => {
+  const { page, errors } = await openStore(t, 1264, "en-US");
+  await page.goto(base);
+  const dialog = page.getByRole("dialog");
+  assert.equal(await dialog.getByRole("combobox").inputValue(), "en");
+  await dialog.getByRole("button", { name: "Taiwan" }).press("Enter");
+  await page.waitForFunction(() => localStorage.getItem("ffxiv-tc-profiles") !== null);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-store")), "tc");
+  assert.equal(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("ffxiv-global"))), false);
+  await page.getByRole("switch", { name: "只看願望清單" }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test("the choice still works for this visit when browser storage is blocked", async (t) => {
+  const { page, errors, reads, writes } = await openStore(t);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", { get() { throw new DOMException("Blocked", "SecurityError"); } });
+  });
+  await page.goto(base);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox").selectOption("ja");
+  await dialog.getByRole("button", { name: "グローバル版" }).click();
+  await page.getByText("未保存", { exact: true }).waitFor();
+  await switchStore(page, "tc");
+  await page.getByText("僅暫存於本頁", { exact: true }).waitFor();
+  assert.deepEqual([...errors, ...reads, ...writes], []);
+});
+
 test("TC opens an existing multi-character save without fetching Global assets or changing its data", async (t) => {
   const { page, requests, remote, reads, writes, errors } = await openStore(t);
   const [owned, wished, other] = tc.items;
@@ -99,9 +219,10 @@ test("TC opens an existing multi-character save without fetching Global assets o
   await page.getByRole("button", { name: "清除所有篩選" }).click();
   assert.equal(await cards.count(), tc.items.length);
   assert.ok(await page.locator("main p").evaluate((node) => node === document.activeElement));
-  const selector = header.getByRole("button", { name: /FFXIV TC/ });
+  const selector = header.locator("#profile-toggle");
+  assert.equal(await page.getByRole("dialog").count(), 0);
   await selector.click();
-  await page.locator('#tc-store-menu a[href="/global/#jp"]').focus();
+  await header.getByRole("button", { name: "國際服", exact: true }).focus();
   await page.keyboard.press("Escape");
   assert.ok(await selector.evaluate((node) => node === document.activeElement));
   assert.equal(await selector.getAttribute("aria-expanded"), "false");
@@ -151,7 +272,7 @@ test("TC preserves blank names and keyboard focus when a rename is cancelled", a
   await page.getByText("已同步", { exact: true }).waitFor();
   const toggle = page.locator("#profile-toggle");
   const panel = page.locator("#profile-panel");
-  assert.equal(await toggle.innerText(), "未命名角色");
+  assert.equal(await toggle.innerText(), "繁中服\n未命名角色");
   assert.equal(await toggle.getAttribute("aria-controls"), null);
 
   // At the sticky breakpoint the header is already visible partway down the catalog.
@@ -241,6 +362,7 @@ test("TC imports an old backup, accepts an eight-character code and saves in the
   remote.set("/profiles/" + backup.id, backup);
   remote.set("/profiles/" + other.id, other);
   await page.goto(base);
+  await page.getByRole("dialog").getByRole("button", { name: "繁中服" }).click();
   await page.waitForFunction(() => localStorage.getItem("ffxiv-tc-profiles") !== null);
   const menu = page.locator("#profile-toggle");
   const panel = page.locator("#profile-panel");
@@ -275,6 +397,7 @@ test("switching stores flushes pending edits to separate APIs and retains Global
   const cards = page.locator("article");
   const readTc = () => page.evaluate(() => localStorage.getItem("ffxiv-tc-profiles"));
   await page.goto(base);
+  await page.getByRole("dialog").getByRole("button", { name: "繁中服" }).click();
   await page.waitForFunction(() => localStorage.getItem("ffxiv-tc-profiles") !== null);
   await cards.first().getByLabel(/^標記已購買/).click();
   const tcSave = await readTc();
@@ -282,32 +405,32 @@ test("switching stores flushes pending edits to separate APIs and retains Global
   const profile = JSON.parse(tcSave).profiles[0];
   assert.deepEqual(profile.purchased, [tc.items[0].id]);
   // Leave before the two-second debounce expires.
-  await page.getByRole("button", { name: /FFXIV TC/ }).click();
-  await page.locator('a[href="/global/#jp"]').click();
+  await switchStore(page, "global");
   const jpCard = cards.filter({ has: page.locator(`a[href="${jp.detailUrl}"]`) });
   await jpCard.getByLabel(/^加入願望清單/).click();
   await jpCard.getByLabel(/^標記已購買/).click();
   await page.getByRole("switch", { name: "只看願望清單" }).click();
   assert.equal(await cards.count(), 1);
   assert.ok((await page.locator("header").textContent())?.includes(jp.price.toLocaleString("en-US") + "JPY"));
-  await page.locator('a[href="#us"]').click();
-  await page.locator('a[href="#us"][aria-current="page"]').waitFor();
-  const nav = page.getByRole("navigation", { name: "商城版本" });
-  assert.equal(await nav.locator('[aria-current="page"]').getAttribute("href"), "#us");
+  await page.locator("#profile-toggle").click();
+  const nav = page.getByRole("group", { name: "商城版本" });
+  assert.equal(await nav.getByRole("button", { pressed: true }).innerText(), "國際服");
   assert.ok(await nav.evaluate((node) => node.scrollWidth <= node.clientWidth));
-  const backgrounds = await nav.getByRole("link").evaluateAll((links) =>
-    links.map((link) => getComputedStyle(link).backgroundColor));
-  assert.notEqual(backgrounds[1], backgrounds[2]);
+  const backgrounds = await nav.getByRole("button").evaluateAll((buttons) =>
+    buttons.map((button) => getComputedStyle(button).backgroundColor));
+  assert.equal(backgrounds.length, 2);
+  assert.notEqual(backgrounds[0], backgrounds[1]);
+  await page.locator("#store-region").selectOption("us");
+  await page.locator("#profile-toggle").click();
   assert.equal(await cards.count(), 1);
   assert.equal(await cards.locator("a").getAttribute("href"), us.detailUrl);
   assert.equal(await cards.locator("img").getAttribute("src"), us.imageUrl);
-  assert.equal(await cards.locator("h3").textContent(), traditionalNames.get(us.id) ?? us.name);
+  assert.equal(await cards.locator("h3").textContent(), us.name);
   assert.ok((await page.locator("header").textContent())?.includes((us.price / 100).toFixed(2) + "USD"));
-  await page.locator('nav[aria-label="商城版本"] a[href="/"]').click();
+  await switchStore(page, "tc");
   await page.locator('article h3:not([lang])').first().waitFor();
-  await page.getByRole("button", { name: /FFXIV TC/ }).click();
-  await page.locator('a[href="/global/#us"]').click();
-  await page.locator('a[href="#us"][aria-current="page"]').waitFor();
+  await switchStore(page, "global");
+  await page.locator("#profile-toggle").getByText("國際服 · 美區").waitFor();
   await page.getByRole("switch", { name: "只看願望清單" }).click();
   await cards.getByLabel(/^取消已購買/).waitFor();
   assert.equal(await cards.count(), 1);
@@ -325,8 +448,9 @@ test("a migrated Global list stays local until enabled, then works through a Glo
   const { page, reads, writes, errors, remote } = await openStore(t, 1264);
   const legacy = { purchased: [data.jp.items[0].id], wishlist: [data.jp.items[1].id] };
   await page.addInitScript((list) => localStorage.setItem("ffxiv-global-list-v1", JSON.stringify(list)), legacy);
-  await page.goto(base + "/global/#us");
+  await page.goto(base);
   await page.getByText("僅存本機", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("dialog").count(), 0);
   const panel = page.locator("#profile-panel");
   const menu = page.locator("#profile-toggle");
   await menu.click();
@@ -365,7 +489,7 @@ test("a migrated Global list stays local until enabled, then works through a Glo
 
 test("the delivery filter follows the Global market, language and reset controls", async (t) => {
   const { page, errors, writes } = await openStore(t, 320);
-  await page.goto(base + "/global/#jp");
+  await visitGlobal(page, "jp");
   await page.waitForFunction(() => localStorage.getItem("ffxiv-global-profiles") !== null);
   const scope = page.getByRole("group", { name: "適用範圍" });
   const cards = page.locator("article");
@@ -373,16 +497,15 @@ test("the delivery filter follows the Global market, language and reset controls
     data[region].items.filter((p) => p.delivery === delivery).length;
   await scope.getByRole("button", { name: "服務帳號共用" }).click();
   assert.equal(await cards.count(), count("jp", "account"));
-  await page.locator('a[href="#us"]').click();
-  await page.locator('a[href="#us"][aria-current="page"]').waitFor();
+  await settings(page, { region: "us" });
   assert.equal(await cards.count(), count("us", "account"));
-  await page.getByRole("combobox").selectOption("ja");
+  await settings(page, { ui: "ja" });
   const japanese = page.getByRole("group", { name: "配布対象" });
   assert.equal(await japanese.getByRole("button", { name: "アカウント共通" }).getAttribute("aria-pressed"), "true");
   assert.ok(await japanese.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await japanese.getByRole("button", { name: "キャラクター別" }).click();
   assert.equal(await cards.count(), count("us", "character"));
-  await page.getByRole("combobox").selectOption("en");
+  await settings(page, { ui: "en" });
   const english = page.getByRole("group", { name: "Delivery scope" });
   assert.equal(await english.getByRole("button", { name: "Per character" }).getAttribute("aria-pressed"), "true");
   await page.getByRole("textbox").fill("no-such-item-00000");
@@ -406,7 +529,7 @@ test("Global groups share ownership locally, preserve backups and keep purchase 
   await page.addInitScript((raw) => {
     if (!localStorage.getItem("ffxiv-global-profiles")) localStorage.setItem("ffxiv-global-profiles", raw);
   }, saved);
-  await page.goto(base + "/global/#jp");
+  await visitGlobal(page, "jp");
   const synced = page.getByText("已同步", { exact: true });
   await synced.waitFor();
   const menu = page.locator("#profile-toggle");
@@ -437,15 +560,13 @@ test("Global groups share ownership locally, preserve backups and keep purchase 
   await menu.click();
   await page.getByRole("switch", { name: "只看願望清單" }).click();
   assert.equal(await page.locator("article").count(), 1);
-  await page.locator('a[href="#us"]').click();
-  await page.locator('a[href="#us"][aria-current="page"]').waitFor();
+  await settings(page, { region: "us" });
   await page.locator("article").getByText("由「小光」共用").waitFor();
   await page.getByRole("switch", { name: "跨區比價" }).click();
   assert.equal(await page.locator("article a").count(), 2);
   await page.getByRole("switch", { name: "隱藏已購買" }).click();
   assert.equal(await page.locator("article").count(), 0);
-  await page.locator('a[href="#jp"]').click();
-  await page.locator('a[href="#jp"][aria-current="page"]').waitFor();
+  await settings(page, { region: "jp" });
   await page.reload();
   await synced.waitFor();
   await inherited.waitFor();
@@ -497,7 +618,7 @@ test("group settings react to other tabs and protect unavailable or malformed lo
       set.call(this, name, value);
     };
   }, { saved, key: accountGroupsKey });
-  await page.goto(base + "/global/#jp");
+  await visitGlobal(page, "jp");
   await page.getByText("Synced", { exact: true }).waitFor();
   await page.locator("#profile-toggle").click();
   const panel = page.locator("#profile-panel");
@@ -532,10 +653,12 @@ test("group settings react to other tabs and protect unavailable or malformed lo
 
 test("every Global card keeps the selected market's prices and links in all three languages", async (t) => {
   const { page, requests, reads, writes, errors } = await openStore(t, 1264);
-  await page.goto(base + "/global/#jp");
+  await visitGlobal(page, "jp");
   await page.waitForFunction(() => localStorage.getItem("ffxiv-global-profiles") !== null);
-  const select = page.getByRole("combobox");
-  assert.equal(await select.inputValue(), "zh-TW");
+  await page.locator("#profile-toggle").click();
+  assert.equal(await page.locator("#ui-language").inputValue(), "zh-TW");
+  const select = page.locator("#product-language");
+  assert.equal(await select.inputValue(), "ja");
   const names = {
     "zh-TW": traditionalNames,
     ja: new Map(data.jp.items.map((p) => [p.id, p.name])),
@@ -543,14 +666,14 @@ test("every Global card keeps the selected market's prices and links in all thre
   };
   const tags = { "zh-TW": "zh-TW", ja: "ja-jp", en: "en-us" };
   for (const region of ["jp", "us"] as const) {
-    if (region === "us") await page.locator('a[href="#us"]').click();
-    await page.locator(`a[href="#${region}"][aria-current="page"]`).waitFor();
+    if (region === "us") await page.locator("#store-region").selectOption(region);
+    assert.equal(await page.locator("#store-region").inputValue(), region);
     const catalog = data[region];
     const format = (amount: number) => region === "jp" ? amount.toLocaleString("en-US") :
       (amount / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     for (const language of ["zh-TW", "ja", "en"] as const) {
       await select.selectOption(language);
-      await page.locator(`[lang="${language}"] > header`).waitFor();
+      assert.equal(await page.locator("#ui-language").inputValue(), "zh-TW");
       const rows = await page.locator("article").evaluateAll((cards) => cards.map((card) => {
         const label = card.querySelector("h3")!;
         const price = label.nextElementSibling!;
@@ -567,17 +690,11 @@ test("every Global card keeps the selected market's prices and links in all thre
       }
     }
   }
-  const html = readFileSync("out/global/index.html", "utf8");
-  assert.ok(html.includes(">幻想藥</h3>"));
-  assert.doesNotMatch(html, /file\.ffxiv\.com\.tw|C0001_250529155216|待確認候選/);
-  for (const url of requests) {
-    assert.doesNotMatch(url, /ffxiv\.com\.tw|product-mapping|items\.json/);
-    const { pathname } = new URL(url);
-    if (pathname.endsWith(".js")) {
-      const script = readFileSync(join("out", pathname), "utf8");
-      assert.ok(!script.includes("file.ffxiv.com.tw") && !script.includes("C0001_250529155216"), pathname);
-    }
-  }
+  // The same static Taiwan shell handles both stores. The mounted Global
+  // catalog must use only Global images and links, with no runtime data fetch.
+  assert.equal(await page.locator('article img[src*="ffxiv.com.tw"], article a[href*="ffxiv.com.tw"]').count(), 0);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-tc-profiles")), null);
+  for (const url of requests) assert.doesNotMatch(url, /product-mapping|items\.json|global\.json/);
   assert.deepEqual(reads, []);
   assert.deepEqual(writes, []);
   assert.deepEqual(errors, []);
@@ -644,7 +761,7 @@ test("TC retains the old save and API after managing a Global account with the s
     localStorage.setItem("ffxiv-global-profiles", globalRaw);
   }, { tcRaw, globalRaw });
   await page.clock.install();
-  await page.goto(base + "/global/#jp");
+  await visitGlobal(page, "jp");
   const synced = page.getByText("已同步", { exact: true });
   await synced.waitFor();
   await menu.click();
@@ -663,7 +780,7 @@ test("TC retains the old save and API after managing a Global account with the s
 
   await menu.click();
   const start = requests.length;
-  await page.locator('nav[aria-label="商城版本"] a[href="/"]').click();
+  await switchStore(page, "tc");
   await page.waitForURL(base + "/");
   await synced.waitFor();
   await page.clock.fastForward(180_000);
@@ -693,6 +810,7 @@ test("TC retains the old save and API after managing a Global account with the s
   // the untagged backup through the Worker serving both stores.
   const fresh = await device(t, 1264);
   await fresh.page.goto(base);
+  await fresh.page.getByRole("dialog").getByRole("button", { name: "繁中服" }).click();
   await fresh.menu.click();
   await fresh.panel.getByLabel("分享碼", { exact: true }).fill(id);
   await fresh.panel.getByRole("button", { name: "匯入", exact: true }).click();
@@ -714,14 +832,14 @@ test("an open Global character discovers a new cloud group on another device wit
   const phone = await device(t, 390);
   await desktop.page.addInitScript((raw) => localStorage.setItem("ffxiv-global-profiles", raw),
     JSON.stringify({ version: 1, activeProfileId: buyer.id, profiles: [buyer, alt] }));
-  await desktop.page.goto(base + "/global/#jp");
+  await visitGlobal(desktop.page, "jp");
   await desktop.page.getByText("已同步", { exact: true }).waitFor();
   await desktop.menu.click();
   await desktop.details.click();
   await desktop.panel.getByRole("checkbox", { name: alt.name }).check();
 
   await phone.page.clock.install({ time: new Date("2026-12-25T00:00:00Z") });
-  await phone.page.goto(base + "/global/#us");
+  await visitGlobal(phone.page, "us");
   await phone.menu.click();
   await phone.panel.getByLabel("分享碼", { exact: true }).fill("G-" + alt.id);
   await phone.panel.getByRole("button", { name: "匯入", exact: true }).click();
@@ -774,7 +892,7 @@ test("Global sharing pauses in the background and offline, retries errors and ke
     return route.fulfill({ headers, json: { linked, purchased: linked ? [ride.id] : [] } });
   });
   await page.clock.install({ time: new Date("2026-12-25T00:00:00Z") });
-  await page.goto(base + "/global/#jp");
+  await visitGlobal(page, "jp");
   await page.getByText("已同步", { exact: true }).waitFor();
   await page.locator("#profile-toggle").click();
   const panel = page.locator("#profile-panel");
@@ -829,7 +947,7 @@ test("cloud accounts support a private G- import, shared updates, A- management 
   await a.page.addInitScript((raw) => {
     if (!localStorage.getItem("ffxiv-global-profiles")) localStorage.setItem("ffxiv-global-profiles", raw);
   }, JSON.stringify({ version: 1, activeProfileId: alt.id, profiles }));
-  await a.page.goto(base + "/global/#jp");
+  await visitGlobal(a.page, "jp");
   await a.page.getByText("已同步", { exact: true }).waitFor();
   await a.menu.click();
   await a.details.click();
@@ -851,7 +969,7 @@ test("cloud accounts support a private G- import, shared updates, A- management 
   await a.panel.getByText("顯示管理碼").waitFor();
   assert.equal(await a.panel.locator("details code").count(), 0);
 
-  await b.page.goto(base + "/global/#us");
+  await visitGlobal(b.page, "us");
   await b.menu.click();
   await b.panel.getByLabel("分享碼", { exact: true }).fill("G-" + alt.id);
   await b.panel.getByRole("button", { name: "匯入", exact: true }).click();
@@ -933,7 +1051,7 @@ test("cloud accounts leave a migrated Global list private, even inside a local g
     raw: JSON.stringify({ version: 1, activeProfileId: local.id, profiles: [local, synced], localOnlyId: local.id }),
     key: accountGroupsKey, groups: JSON.stringify({ version: 1, groups: [[local.id, synced.id]] }),
   });
-  await page.goto(base + "/global/#jp");
+  await visitGlobal(page, "jp");
   await page.getByText("僅存本機", { exact: true }).waitFor();
   await menu.click();
   await details.click();
@@ -972,7 +1090,7 @@ test("a rate-limited Global account can retry without losing the local group or 
     }));
     localStorage.setItem(key, JSON.stringify({ version: 1, groups: [profiles.map((p) => p.id)] }));
   }, { profiles, key: accountGroupsKey });
-  await page.goto(base + "/global/#us");
+  await visitGlobal(page, "us");
   await page.getByText("Synced", { exact: true }).waitFor();
   await menu.click();
   await details.click();
@@ -992,8 +1110,8 @@ test("a rate-limited Global account can retry without losing the local group or 
     ["ja", "リクエストが多すぎます。しばらく待ってから、もう一度お試しください。"],
     ["zh-TW", "操作過於頻繁，請稍後再試。"],
   ]) {
+    await panel.locator("#ui-language").selectOption(language);
     await menu.click();
-    await page.getByRole("combobox").selectOption(language);
     await menu.click();
     await details.click();
     assert.equal(await panel.getByRole("alert").innerText(), message);
@@ -1026,7 +1144,7 @@ test("cloud accounts require local code storage and survive a lost creation resp
       set.call(this, name, value);
     };
   }, { key: accountsKey, profile });
-  await page.goto(base + "/global/#jp");
+  await visitGlobal(page, "jp");
   await page.getByText("已同步", { exact: true }).waitFor();
   await menu.click();
   await details.click();
@@ -1059,11 +1177,11 @@ test("trilingual search keeps the same dye, category, comparison and wishlist ac
   await page.addInitScript((product) => {
     localStorage.setItem("ffxiv-global-list-v1", JSON.stringify({ purchased: [product], wishlist: [product] }));
   }, id);
-  await page.goto(base + "/global/#jp");
+  await visitGlobal(page, "jp");
   await page.getByText("僅存本機", { exact: true }).waitFor();
   const saved = await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles"));
   const search = page.getByRole("textbox");
-  const select = page.getByRole("combobox");
+  await settings(page, { product: "zh-TW" });
   const card = page.locator("article");
   assert.equal(await search.getAttribute("placeholder"), "搜尋繁中、日文或英文品名…");
   await search.fill("幻想藥");
@@ -1080,22 +1198,21 @@ test("trilingual search keeps the same dye, category, comparison and wishlist ac
   assert.deepEqual(await card.locator("h3").allTextContents(), [name, jp.name, us.name]);
   assert.deepEqual(await card.locator("a").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
     [jp.detailUrl, us.detailUrl]);
-  await page.locator('a[href="#us"]').click();
-  await page.locator('a[href="#us"][aria-current="page"]').waitFor();
+  await settings(page, { region: "us" });
   assert.equal(await page.getByRole("button", { name: /^10 入組/ }).getAttribute("aria-pressed"), "true");
   await page.getByRole("switch", { name: "跨區比價" }).click();
   assert.equal(await card.locator("a").getAttribute("href"), us.detailUrl);
   assert.ok((await card.textContent())?.includes("USD"));
-  await select.selectOption("en");
+  await settings(page, { product: "en" });
   assert.equal(await search.inputValue(), "特製金屬紅染劑１０入組");
   assert.equal(await card.locator("h3").innerText(), us.name);
   await search.fill(jp.name);
   assert.equal(await card.locator("h3").innerText(), us.name);
-  await select.selectOption("ja");
+  await settings(page, { product: "ja" });
   await search.fill(name);
   assert.equal(await card.locator("h3").innerText(), jp.name);
   await search.fill(us.name.toUpperCase());
-  await select.selectOption("zh-TW");
+  await settings(page, { product: "zh-TW" });
   assert.equal(await card.locator("h3").innerText(), name);
   assert.equal(await card.locator("a").getAttribute("href"), us.detailUrl);
   assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles")), saved);
@@ -1112,7 +1229,7 @@ test("Global comparison totals include the entire wishlist across filters and ex
   await page.addInitScript((items) => {
     localStorage.setItem("ffxiv-global-list-v1", JSON.stringify({ purchased: [], wishlist: items }));
   }, [...wishlist]);
-  await page.goto(base + "/global/#us");
+  await visitGlobal(page, "us");
   await page.getByText("僅存本機", { exact: true }).waitFor();
   const saved = await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles"));
   await page.getByRole("button", { name: "服務帳號共用", exact: true }).click();
@@ -1124,8 +1241,7 @@ test("Global comparison totals include the entire wishlist across filters and ex
   const estimate = Math.round(cents * 1_451_234 / 1_000_000);
   await summary.locator("input").fill("１４５．１２３４");
   for (const region of ["us", "jp"] as const) {
-    if (region === "jp") await page.locator('a[href="#jp"]').click();
-    await page.locator(`a[href="#${region}"][aria-current="page"]`).waitFor();
+    if (region === "jp") await settings(page, { region });
     assert.equal(await page.locator("article").count(), data[region].items.filter((p) => p.delivery === "account").length);
     await summary.getByText(`≈ ${estimate.toLocaleString("en-US")} JPY`, { exact: true }).waitFor();
     assert.deepEqual(await summary.locator("b").allTextContents(), [yen.toLocaleString("en-US"), usd]);
@@ -1145,9 +1261,8 @@ test("Global languages, search and comparison preserve the selected market and c
   await page.addInitScript((id) => {
     localStorage.setItem("ffxiv-global-list-v1", JSON.stringify({ purchased: [], wishlist: [id] }));
   }, jp.id);
-  await page.goto(base + "/global/#jp");
+  await visitGlobal(page, "jp");
   await page.getByText("僅存本機", { exact: true }).waitFor();
-  const select = page.getByRole("combobox");
   const card = page.locator("article");
   const search = page.getByLabel("搜尋商品名稱", { exact: true });
   const saved = await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles"));
@@ -1155,8 +1270,8 @@ test("Global languages, search and comparison preserve the selected market and c
   await page.getByRole("switch", { name: "只看願望清單" }).click();
   await search.fill(us.name.toUpperCase());
   assert.equal(await card.count(), 1);
-  assert.equal(await card.locator("h3").innerText(), traditionalNames.get(jp.id) ?? jp.name);
-  await select.selectOption("en");
+  assert.equal(await card.locator("h3").innerText(), jp.name);
+  await settings(page, { ui: "en", product: "en" });
   assert.equal(await card.locator("h3").innerText(), us.name);
   assert.equal(await card.locator("a").getAttribute("href"), jp.detailUrl);
   assert.ok((await card.textContent())?.includes("JPY"));
@@ -1177,21 +1292,24 @@ test("Global languages, search and comparison preserve the selected market and c
   await rate.fill("-2");
   await summary.getByRole("alert").waitFor();
   assert.ok(!(await card.innerText()).includes("≈"));
-  await page.locator('a[href="#us"]').click();
-  await page.locator('a[href="#us"][aria-current="page"]').waitFor();
-  await select.selectOption("ja");
+  await settings(page, { region: "us" });
+  await settings(page, { ui: "ja", product: "ja" });
   await page.getByRole("switch", { name: "価格を比較" }).click();
   assert.equal(await card.locator("h3").innerText(), jp.name);
   assert.equal(await card.locator("a").getAttribute("href"), us.detailUrl);
   assert.ok((await card.textContent())?.includes("USD"));
   assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles")), saved);
   await page.reload();
-  await page.getByRole("combobox", { name: "表示言語" }).waitFor();
-  assert.equal(await select.inputValue(), "ja");
+  await page.getByRole("switch", { name: "価格を比較" }).waitFor();
+  await page.locator("#profile-toggle").click();
+  assert.equal(await page.getByRole("combobox", { name: "表示言語" }).inputValue(), "ja");
+  assert.equal(await page.locator("#product-language").inputValue(), "ja");
+  assert.equal(await page.locator("#store-region").inputValue(), "us");
+  await page.locator("#profile-toggle").click();
   assert.equal(await page.getByRole("switch", { name: "価格を比較" }).getAttribute("aria-checked"), "false");
-  await page.locator('a[href="/"]').first().click();
+  await switchStore(page, "tc");
   await page.getByText("水晶商城", { exact: true }).waitFor();
-  assert.equal(await select.count(), 0);
+  assert.equal(await page.locator("select").count(), 0);
   assert.equal(await page.title(), "FFXIV 水晶商城清單");
   assert.deepEqual(reads, []);
   assert.deepEqual(writes, []);

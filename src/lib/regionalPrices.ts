@@ -4,6 +4,7 @@ import type { GlobalCatalog } from "./items";
 import type { Language } from "./storeText";
 
 export type Region = "jp" | "us";
+export const regionalLanguage = { jp: "ja", us: "en" } as const;
 export type GlobalCatalogs = Record<Region, GlobalCatalog>;
 export type Quotes = Partial<Record<Region, GlobalItem>> & { zhTW?: string };
 export type QuoteIndex = ReadonlyMap<string, Quotes>;
@@ -37,14 +38,16 @@ export function matchesName(quotes: Quotes, query: string) {
   return [quotes.zhTW, quotes.jp?.name, quotes.us?.name].some((name) => name && normalizeSearch(name).includes(query));
 }
 
-// Only substitute display text. Availability, order, prices and links always
-// come from the selected market, even if the UI uses the other language.
+// Categories are interface labels. Product names have a separate preference.
+// Availability, order, prices and links always come from the selected market.
 export function localizeCatalog(
   catalogs: GlobalCatalogs, index: QuoteIndex, region: Region, language: Language,
+  productLanguage: Language = regionalLanguage[region],
 ): GlobalCatalog {
   const catalog = catalogs[region];
   const source = language === "en" ? "us" : language === "ja" ? "jp" : null;
-  if (source === region) return catalog;
+  const names = productLanguage === "en" ? "us" : productLanguage === "ja" ? "jp" : null;
+  if (source === region && names === region) return catalog;
   const labels = source ? catalogs[source].categories : traditionalCategories;
   const languageTag = source ? catalogs[source].market.lang : "zh-TW";
   const categories = catalog.categories.map((main) => {
@@ -60,13 +63,13 @@ export function localizeCatalog(
   });
   const items = catalog.items.map((item) => {
     const pair = index.get(item.id);
-    const name = source ? pair?.[source]?.name : pair?.zhTW;
+    const name = names ? pair?.[names]?.name : pair?.zhTW;
     const main = categories.find((c) => c.id === item.mainCategoryId);
     const sub = main?.subCategories.find((s) => s.id === item.subCategoryId);
     return {
       ...item,
       name: name ?? item.name,
-      nameLanguage: name ? languageTag : catalog.market.lang,
+      nameLanguage: name ? (names ? catalogs[names].market.lang : "zh-TW") : catalog.market.lang,
       mainCategoryName: main?.name ?? item.mainCategoryName,
       subCategoryName: sub?.name ?? item.subCategoryName,
       categoryLanguage: (sub ?? main)?.language ?? catalog.market.lang,
