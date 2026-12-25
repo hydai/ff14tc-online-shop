@@ -29,13 +29,14 @@ Online Store catalogs. Track purchases and plan a wishlist.
 
 ### Prerequisites
 
-- Node.js 20+
-- npm
+- Node.js 26 LTS and npm. Local development, CI and the Pages build share the
+  version in [`.nvmrc`](.nvmrc). If you use nvm, run `nvm install` from the
+  repository root to install and select that version.
 
 ### Installation
 
 ```bash
-npm install
+npm ci
 ```
 
 ### Development
