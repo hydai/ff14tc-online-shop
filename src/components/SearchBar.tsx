@@ -17,7 +17,7 @@ export default function SearchBar({ value, onChange }: SearchBarProps) {
       <input
         type="text"
         aria-label={text.search}
-        placeholder={`${comparison ? text.bilingual : text.search}…`}
+        placeholder={`${comparison ? text.globalSearch : text.search}…`}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="min-w-0 flex-1 bg-transparent px-0.5 text-base font-bold text-parchment"

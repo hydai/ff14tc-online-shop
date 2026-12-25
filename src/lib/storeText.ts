@@ -10,7 +10,7 @@ export const zhTW = {
     local: "僅存本機", temporary: "僅暫存於本頁", synced: "已同步",
     syncing: "同步中…", error: "同步失敗", offline: "未同步",
   },
-  search: "搜尋商品名稱", bilingual: "搜尋日文或英文品名",
+  search: "搜尋商品名稱", globalSearch: "搜尋繁中、日文或英文品名",
   hideOwned: "隱藏已購買", wishlistOnly: "只看願望清單", compare: "跨區比價",
   sales: "降價商品", onSale: (count: string) => `${count} 件特價商品`,
   upTo: (discount: string) => `最高 ${discount}`,

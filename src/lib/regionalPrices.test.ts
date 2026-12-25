@@ -17,7 +17,7 @@ test("language switches replace labels by ID without changing prices, filters or
   const catalogs = fixtures();
   const { jp, us } = catalogs;
   const index = indexQuotes(catalogs);
-  assert.equal(localizeCatalog(catalogs, index, "jp", "zh-TW"), jp);
+  assert.equal(localizeCatalog(catalogs, index, "jp", "ja"), jp);
   assert.equal(localizeCatalog(catalogs, index, "us", "en"), us);
   const english = localizeCatalog(catalogs, index, "jp", "en");
   assert.equal(english.market, jp.market);
@@ -36,6 +36,52 @@ test("language switches replace labels by ID without changing prices, filters or
   assert.equal(japanese.items[2].price, 900);
   assert.equal(japanese.items[2].detailUrl, us.items[2].detailUrl);
   assert.equal(jp.items[0].name, "暁の剣士の服");
+});
+
+test("Traditional Chinese names are aliases of Global IDs in either region", () => {
+  const catalogs = fixtures();
+  const names = { "global:42": "破曉外套（單件）", "global:999": "已下架" };
+  const index = indexQuotes(catalogs, names);
+  assert.equal(index.has("global:999"), false);
+  const pair = index.get("global:42")!;
+  for (const input of ["　破曉外套(單件) ", "暁の剣士", "ＤＡＹbreak"]) {
+    assert.ok(matchesName(pair, normalizeSearch(input)));
+  }
+  assert.ok(!matchesName(index.get("global:85")!, "破曉"));
+
+  for (const region of ["jp", "us"] as const) {
+    const original = catalogs[region];
+    const translated = localizeCatalog(catalogs, index, region, "zh-TW");
+    assert.deepEqual(translated.items.map((item) => item.id), original.items.map((item) => item.id));
+    const coat = translated.items.find((item) => item.id === "global:42")!;
+    const listing = original.items.find((item) => item.id === coat.id)!;
+    assert.deepEqual(coat, {
+      ...listing, name: names["global:42"], nameLanguage: "zh-TW",
+      mainCategoryName: "服裝套組", categoryLanguage: "zh-TW",
+    });
+    assert.equal(pair[region]?.name, region === "jp" ? "暁の剣士の服" : "Daybreak Coat");
+    const fallback = translated.items.find((item) => item.id === "global:85")!;
+    assert.equal(fallback.name, region === "jp" ? "星の靴" : "Starlight Boots");
+    assert.equal(fallback.nameLanguage, original.market.lang);
+    assert.equal(fallback.categoryLanguage, "zh-TW");
+  }
+});
+
+test("an alias for a one-region item cannot introduce another quote or translate an unknown category", () => {
+  const catalogs = fixtures();
+  catalogs.us.items.pop();
+  const jp = catalogs.jp;
+  jp.categories[1].id = "999";
+  jp.items[0].mainCategoryId = "999";
+  const index = indexQuotes(catalogs, { "global:42": "破曉外套" });
+  const item = localizeCatalog(catalogs, index, "jp", "zh-TW").items[0];
+  assert.equal(item.name, "破曉外套");
+  assert.equal(item.mainCategoryName, "衣装");
+  assert.equal(item.categoryLanguage, "ja-jp");
+  assert.ok(!localizeCatalog(catalogs, index, "us", "zh-TW").items.some((other) => other.id === item.id));
+  assert.deepEqual(wishlistPrices(index, new Set([item.id])), {
+    requested: 1, jp: { amount: 1200, count: 1 }, us: { amount: 0, count: 0 },
+  });
 });
 
 test("both native names remain searchable with width and case differences", () => {

@@ -10,7 +10,7 @@ export const ja: StoreText = {
     local: "端末のみ", temporary: "未保存", synced: "同期済み",
     syncing: "同期中…", error: "同期失敗", offline: "未同期",
   },
-  search: "商品名を検索", bilingual: "日本語・英語で商品名を検索",
+  search: "商品名を検索", globalSearch: "日本語・英語・繁体字対応",
   hideOwned: "購入済みを隠す", wishlistOnly: "ほしい物のみ", compare: "価格を比較",
   sales: "セール商品", onSale: (count) => `セール商品 ${count} 件`,
   upTo: (discount) => `最大 ${discount}`,

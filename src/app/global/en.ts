@@ -10,7 +10,7 @@ export const en: StoreText = {
     local: "Local only", temporary: "Unsaved", synced: "Synced",
     syncing: "Syncing…", error: "Sync failed", offline: "Not synced",
   },
-  search: "Search items", bilingual: "Search in Japanese or English",
+  search: "Search items", globalSearch: "English, 日本語, 繁體中文",
   hideOwned: "Hide purchased", wishlistOnly: "Wishlist only", compare: "Compare prices",
   sales: "Sale items", onSale: (count) => `${count} ${count === "1" ? "item" : "items"} on sale`,
   upTo: (discount) => `Up to ${discount}`,

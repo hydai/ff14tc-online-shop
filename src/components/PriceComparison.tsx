@@ -16,7 +16,7 @@ const markets = [
 ] as const;
 
 // The Global route supplies these capabilities. Taiwan doesn't need to load
-// the regional price index, currency calculator or bilingual search code.
+// the regional price index, currency calculator or multilingual search code.
 export function createComparison(quotes: QuoteIndex) {
   return {
     quotes, ComparisonSummary, RegionalPrices, parseRate,
@@ -92,9 +92,12 @@ interface RegionalPricesProps {
 }
 
 export function RegionalPrices({ pair, currency: selected, rate }: RegionalPricesProps) {
-  const { text } = useStoreLanguage();
+  const { text, language } = useStoreLanguage();
   return (
     <div className="mt-auto divide-y divide-gold/20">
+      {language === "zh-TW" && pair.zhTW && (
+        <h3 lang="zh-TW" className="pb-2 text-[15px] font-black wrap-anywhere">{pair.zhTW}</h3>
+      )}
       {markets.map(({ key, currency, lang }) => {
         const quote = pair[key];
         const badge = quote && getPriceBadgeLabel(quote);

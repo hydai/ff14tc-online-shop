@@ -5,9 +5,12 @@ import { test, type TestContext } from "node:test";
 import { chromium } from "playwright";
 import data from "../data/global.json";
 import tc from "../data/items.json";
+import mapping from "../data/product-mapping.json";
 import type { Profile } from "../src/types";
 
 const base = "https://shop.test";
+const tcNames = new Map(tc.items.map((item) => [item.id, item.name]));
+const traditionalNames = new Map(Object.entries(mapping).map(([id, globalId]) => [globalId, tcNames.get(id)!]));
 
 // Exercise the actual static export without a web server or external requests.
 async function openStore(t: TestContext, width = 390) {
@@ -182,7 +185,7 @@ test("switching stores flushes pending edits to separate APIs and retains Global
   assert.equal(await cards.count(), 1);
   assert.ok((await page.locator("header").textContent())?.includes(jp.price.toLocaleString("en-US") + "JPY"));
   await page.locator('a[href="#us"]').click();
-  await page.locator('article h3[lang="en-us"]').first().waitFor();
+  await page.locator('a[href="#us"][aria-current="page"]').waitFor();
   const nav = page.getByRole("navigation", { name: "商城版本" });
   assert.equal(await nav.locator('[aria-current="page"]').getAttribute("href"), "#us");
   assert.ok(await nav.evaluate((node) => node.scrollWidth <= node.clientWidth));
@@ -192,13 +195,13 @@ test("switching stores flushes pending edits to separate APIs and retains Global
   assert.equal(await cards.count(), 1);
   assert.equal(await cards.locator("a").getAttribute("href"), us.detailUrl);
   assert.equal(await cards.locator("img").getAttribute("src"), us.imageUrl);
-  assert.equal(await cards.locator("h3").textContent(), us.name);
+  assert.equal(await cards.locator("h3").textContent(), traditionalNames.get(us.id) ?? us.name);
   assert.ok((await page.locator("header").textContent())?.includes((us.price / 100).toFixed(2) + "USD"));
   await page.locator('nav[aria-label="商城版本"] a[href="/"]').click();
   await page.locator('article h3:not([lang])').first().waitFor();
   await page.getByRole("button", { name: /FFXIV TC/ }).click();
   await page.locator('a[href="/global/#us"]').click();
-  await page.locator('article h3[lang="en-us"]').first().waitFor();
+  await page.locator('a[href="#us"][aria-current="page"]').waitFor();
   await page.getByRole("switch", { name: "只看願望清單" }).click();
   await cards.getByLabel(/^取消已購買/).waitFor();
   assert.equal(await cards.count(), 1);
@@ -254,6 +257,97 @@ test("a migrated Global list stays local until enabled, then works through a Glo
   assert.deepEqual(errors, []);
 });
 
+test("both Global catalogs display only reviewed Taiwan names with native fallbacks", async (t) => {
+  const { page, requests, reads, writes, errors } = await openStore(t, 1264);
+  await page.goto(base + "/global/#jp");
+  await page.waitForFunction(() => localStorage.getItem("ffxiv-global-profiles") !== null);
+  assert.equal(await page.getByRole("combobox").inputValue(), "zh-TW");
+  for (const region of ["jp", "us"] as const) {
+    if (region === "us") await page.locator('a[href="#us"]').click();
+    await page.locator(`a[href="#${region}"][aria-current="page"]`).waitFor();
+    const catalog = data[region];
+    const rows = await page.locator("article").evaluateAll((cards) => cards.map((card) => {
+      const label = card.querySelector("h3")!;
+      return [label.textContent, label.lang, card.querySelector("img")!.alt, card.querySelector("a")!.href];
+    }));
+    assert.equal(rows.length, catalog.items.length);
+    for (const [index, item] of catalog.items.entries()) {
+      const name = traditionalNames.get(item.id);
+      assert.deepEqual(rows[index], [name ?? item.name, name ? "zh-TW" : catalog.market.lang,
+        name ?? item.name, item.detailUrl], region + " " + item.id);
+    }
+  }
+  const html = readFileSync("out/global/index.html", "utf8");
+  assert.ok(html.includes(">幻想藥</h3>"));
+  assert.doesNotMatch(html, /file\.ffxiv\.com\.tw|C0001_250529155216|待確認候選/);
+  for (const url of requests) {
+    assert.doesNotMatch(url, /ffxiv\.com\.tw|product-mapping|items\.json/);
+    const { pathname } = new URL(url);
+    if (pathname.endsWith(".js")) {
+      const script = readFileSync(join("out", pathname), "utf8");
+      assert.ok(!script.includes("file.ffxiv.com.tw") && !script.includes("C0001_250529155216"), pathname);
+    }
+  }
+  assert.deepEqual(reads, []);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
+
+test("trilingual search keeps the same dye, category, comparison and wishlist across regions", async (t) => {
+  const { page, reads, writes, errors } = await openStore(t);
+  const id = mapping.D0021_250611000021;
+  const jp = data.jp.items.find((item) => item.id === id)!;
+  const us = data.us.items.find((item) => item.id === id)!;
+  const name = traditionalNames.get(id)!;
+  await page.addInitScript((product) => {
+    localStorage.setItem("ffxiv-global-list-v1", JSON.stringify({ purchased: [product], wishlist: [product] }));
+  }, id);
+  await page.goto(base + "/global/#jp");
+  await page.getByText("僅存本機", { exact: true }).waitFor();
+  const saved = await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles"));
+  const search = page.getByRole("textbox");
+  const select = page.getByRole("combobox");
+  const card = page.locator("article");
+  assert.equal(await search.getAttribute("placeholder"), "搜尋繁中、日文或英文品名…");
+  await search.fill("幻想藥");
+  assert.deepEqual((await card.locator("h3").allTextContents()).sort(), ["幻想藥", "幻想藥3入組", "幻想藥5入組"]);
+  await search.fill("特製金屬紅染劑１０入組");
+  assert.equal(await card.locator("h3").innerText(), name);
+  assert.equal(await card.locator("a").getAttribute("href"), jp.detailUrl);
+  await card.getByLabel("取消已購買：" + name).waitFor();
+  await card.getByLabel("移出願望清單：" + name).waitFor();
+  await page.getByRole("button", { name: /^染劑/ }).click();
+  await page.getByRole("button", { name: /^10 入組/ }).click();
+  await page.getByRole("switch", { name: "只看願望清單" }).click();
+  await page.getByRole("switch", { name: "跨區比價" }).click();
+  assert.deepEqual(await card.locator("h3").allTextContents(), [name, jp.name, us.name]);
+  assert.deepEqual(await card.locator("a").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
+    [jp.detailUrl, us.detailUrl]);
+  await page.locator('a[href="#us"]').click();
+  await page.locator('a[href="#us"][aria-current="page"]').waitFor();
+  assert.equal(await page.getByRole("button", { name: /^10 入組/ }).getAttribute("aria-pressed"), "true");
+  await page.getByRole("switch", { name: "跨區比價" }).click();
+  assert.equal(await card.locator("a").getAttribute("href"), us.detailUrl);
+  assert.ok((await card.textContent())?.includes("USD"));
+  await select.selectOption("en");
+  assert.equal(await search.inputValue(), "特製金屬紅染劑１０入組");
+  assert.equal(await card.locator("h3").innerText(), us.name);
+  await search.fill(jp.name);
+  assert.equal(await card.locator("h3").innerText(), us.name);
+  await select.selectOption("ja");
+  await search.fill(name);
+  assert.equal(await card.locator("h3").innerText(), jp.name);
+  await search.fill(us.name.toUpperCase());
+  await select.selectOption("zh-TW");
+  assert.equal(await card.locator("h3").innerText(), name);
+  assert.equal(await card.locator("a").getAttribute("href"), us.detailUrl);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles")), saved);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-tc-profiles")), null);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
+
 test("Global languages, search and comparison preserve the selected market and character", async (t) => {
   const { page, reads, writes, errors } = await openStore(t);
   const jp = data.jp.items.find((item) => item.price > 0 && data.us.items.some((us) => us.id === item.id && us.price > 0))!;
@@ -271,7 +365,7 @@ test("Global languages, search and comparison preserve the selected market and c
   await page.getByRole("switch", { name: "只看願望清單" }).click();
   await search.fill(us.name.toUpperCase());
   assert.equal(await card.count(), 1);
-  assert.equal(await card.locator("h3").innerText(), jp.name);
+  assert.equal(await card.locator("h3").innerText(), traditionalNames.get(jp.id) ?? jp.name);
   await select.selectOption("en");
   assert.equal(await card.locator("h3").innerText(), us.name);
   assert.equal(await card.locator("a").getAttribute("href"), jp.detailUrl);

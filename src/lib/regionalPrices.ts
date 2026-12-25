@@ -1,9 +1,11 @@
 import type { GlobalItem } from "@/types";
+import { traditionalCategories } from "./globalCategories";
 import type { GlobalCatalog } from "./items";
+import type { Language } from "./storeText";
 
 export type Region = "jp" | "us";
 export type GlobalCatalogs = Record<Region, GlobalCatalog>;
-export type Quotes = Partial<Record<Region, GlobalItem>>;
+export type Quotes = Partial<Record<Region, GlobalItem>> & { zhTW?: string };
 export type QuoteIndex = ReadonlyMap<string, Quotes>;
 
 export function normalizeSearch(text: string) {
@@ -12,7 +14,7 @@ export function normalizeSearch(text: string) {
 
 // The catalog importer verifies identity across markets. Never infer a pair
 // from a translated name, thumbnail, listing position or in-game item.
-export function indexQuotes({ jp, us }: GlobalCatalogs): QuoteIndex {
+export function indexQuotes({ jp, us }: GlobalCatalogs, traditionalNames: Readonly<Record<string, string>> = {}): QuoteIndex {
   if (jp.market.currency !== "JPY" || us.market.currency !== "USD" || jp.crawledAt !== us.crawledAt) {
     throw new Error("Expected matching JP and US snapshots");
   }
@@ -23,25 +25,30 @@ export function indexQuotes({ jp, us }: GlobalCatalogs): QuoteIndex {
     if (match?.jp && match.jp.skuId !== item.skuId) throw new Error(`Conflicting SKU for ${item.id}`);
     index.set(item.id, { ...match, us: item });
   }
+  // A translation can label a listing, but can never create one.
+  for (const [id, name] of Object.entries(traditionalNames)) {
+    const pair = index.get(id);
+    if (pair && name) pair.zhTW = name;
+  }
   return index;
 }
 
 export function matchesName(quotes: Quotes, query: string) {
-  return [quotes.jp, quotes.us].some((item) => item && normalizeSearch(item.name).includes(query));
+  return [quotes.zhTW, quotes.jp?.name, quotes.us?.name].some((name) => name && normalizeSearch(name).includes(query));
 }
 
 // Only substitute display text. Availability, order, prices and links always
 // come from the selected market, even if the UI uses the other language.
 export function localizeCatalog(
-  catalogs: GlobalCatalogs, index: QuoteIndex, region: Region, language: "zh-TW" | "en" | "ja",
+  catalogs: GlobalCatalogs, index: QuoteIndex, region: Region, language: Language,
 ): GlobalCatalog {
   const catalog = catalogs[region];
-  const source = language === "en" ? "us" : language === "ja" ? "jp" : region;
+  const source = language === "en" ? "us" : language === "ja" ? "jp" : null;
   if (source === region) return catalog;
-  const labels = catalogs[source];
-  const languageTag = labels.market.lang;
+  const labels = source ? catalogs[source].categories : traditionalCategories;
+  const languageTag = source ? catalogs[source].market.lang : "zh-TW";
   const categories = catalog.categories.map((main) => {
-    const other = labels.categories.find((c) => c.id === main.id);
+    const other = labels.find((c) => c.id === main.id);
     if (!other) return main;
     return {
       ...main, name: other.name, language: languageTag,
@@ -52,13 +59,14 @@ export function localizeCatalog(
     };
   });
   const items = catalog.items.map((item) => {
-    const other = index.get(item.id)?.[source];
+    const pair = index.get(item.id);
+    const name = source ? pair?.[source]?.name : pair?.zhTW;
     const main = categories.find((c) => c.id === item.mainCategoryId);
     const sub = main?.subCategories.find((s) => s.id === item.subCategoryId);
     return {
       ...item,
-      name: other?.name ?? item.name,
-      nameLanguage: other ? languageTag : catalog.market.lang,
+      name: name ?? item.name,
+      nameLanguage: name ? languageTag : catalog.market.lang,
       mainCategoryName: main?.name ?? item.mainCategoryName,
       subCategoryName: sub?.name ?? item.subCategoryName,
       categoryLanguage: (sub ?? main)?.language ?? catalog.market.lang,

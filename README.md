@@ -6,7 +6,7 @@ Online Store catalogs. Track purchases and plan a wishlist.
 ## Features
 
 - Browse the Taiwan store at `/`, Japan at `/global/#jp` and the US at `/global/#us`
-- Search both Japanese and English names in either Global region
+- Search by Traditional Chinese, Japanese or English product name in either Global region
 - Filter by hierarchical main/sub-category navigation
 - Track purchased items with persistent local storage
 - View purchase progress with a visual progress bar
@@ -109,8 +109,10 @@ products alongside their Japanese and English names. The
 [ID pairs](data/product-mapping.json) link a full Taiwan `item.id` to one
 Global product ID shared by Japan and the US. A sale can change the Taiwan
 listing URL, and different products can share a short code such as `P0003`.
-The storefronts do not load this table. It has no effect on prices, purchases,
-wishlists, characters or share codes.
+The Global page joins these IDs during static export and sends only the
+matched Traditional Chinese names keyed by Global ID to the browser. The
+Taiwan page stays independent. Prices, purchases, wishlists, characters
+and share codes stay with their original store.
 
 After refreshing either catalog, run `npm run mapping:report` to regenerate
 the CSV offline and list new Taiwan IDs. Compare all three names, category,
@@ -123,16 +125,20 @@ run `npm test`. Commit the mapping, review queue and report together.
 
 ## Global language and prices
 
-The Global language menu offers Traditional Chinese, Japanese and English.
-Traditional Chinese is the default and shows the selected store's original
-product and category names. Japanese or English selects the corresponding
-official labels where available. The browser remembers this choice in
-`ffxiv-global-language`. Language changes leave the store, prices, links
-and active character unchanged. Search matches both names and ignores
-case and character width.
+The Global language menu defaults to Traditional Chinese. It uses reviewed
+Taiwan product names and [translated Global categories](src/lib/globalCategories.ts).
+Japanese and English use the corresponding regional labels. Products and
+categories without a translation keep the selected region's original name.
+The browser remembers the language in `ffxiv-global-language`. Switching
+languages keeps the store, prices, links, filters and active character.
+
+Search matches all three languages in either region, regardless of the
+display language. It ignores case and character width. For example,
+`幻想藥`, `幻想薬` and `Fantasia` each find the single phial and both packs.
 
 Turn on **跨區比價** (Compare prices) to see both official listings on each
-card. The selected store determines the product list and sale filters.
+card. In Traditional Chinese, a matched name appears above the Japanese and
+English listings. The selected store determines the product list and sale filters.
 The comparison uses the same product ID and SKU across the two stores.
 The wishlist summary includes the whole active wishlist, even while filtering.
 It reports missing quotes separately and counts zero-priced items as listed.

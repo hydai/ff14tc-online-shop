@@ -11,8 +11,6 @@ import { en } from "./en";
 import { ja } from "./ja";
 
 const catalogs = data as GlobalCatalogs;
-const quotes = indexQuotes(catalogs);
-const comparison = createComparison(quotes);
 const texts = { "zh-TW": zhTW, en, ja };
 const key = "ffxiv-global-language";
 
@@ -40,7 +38,8 @@ function savedLanguage(): Language {
   return "zh-TW";
 }
 
-export default function GlobalStorefront() {
+export default function GlobalStorefront({ traditionalNames }: { traditionalNames: Record<string, string> }) {
+  const comparison = useMemo(() => createComparison(indexQuotes(catalogs, traditionalNames)), [traditionalNames]);
   const region = useSyncExternalStore(
     subscribeRegion,
     () => window.location.hash === "#us" ? "us" : "jp",
@@ -50,7 +49,7 @@ export default function GlobalStorefront() {
   const [temporary, setTemporary] = useState<Language>();
   const language = temporary ?? stored;
   const text = texts[language];
-  const catalog = useMemo(() => localizeCatalog(catalogs, quotes, region, language), [region, language]);
+  const catalog = useMemo(() => localizeCatalog(catalogs, comparison.quotes, region, language), [comparison, region, language]);
 
   useEffect(() => {
     document.title = text.title;
