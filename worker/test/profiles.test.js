@@ -14,6 +14,24 @@ test("Global requests cannot consume the existing TC rate limit for the same IP"
   const get = (prefix) => worker.fetch(new Request(`https://worker.test${prefix}/profiles/${tc.id}`, {
     headers: { "CF-Connecting-IP": ip },
   }), env);
+  const readGroup = () => worker.fetch(new Request("https://worker.test/global/shared/" + tc.id, {
+    headers: { "CF-Connecting-IP": ip },
+  }), env);
+  const openAccount = () => worker.fetch(new Request("https://worker.test/global/accounts", {
+    method: "POST",
+    headers: { "CF-Connecting-IP": ip, "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "open", code: "A-" + "a".repeat(24) }),
+  }), env);
+  // The new polling and management routes each have only one request left.
+  // Exhaust both from the same IP as an existing Taiwan player.
+  values.set("global:shared:" + key, "299");
+  values.set("global:accounts:" + key, "299");
+  const result = await readGroup();
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { linked: false, purchased: [] });
+  assert.equal((await openAccount()).status, 404);
+  assert.equal((await readGroup()).status, 429);
+  assert.equal((await openAccount()).status, 429);
   assert.equal((await get("/global")).status, 404);
   assert.equal(values.get(key), "299");
   const last = await get("");

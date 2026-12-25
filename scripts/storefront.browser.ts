@@ -475,7 +475,9 @@ test("both Global catalogs display only reviewed Taiwan names with native fallba
 // Run the actual API handler with the same in-memory KV across independent
 // browsers. Load it through tsx so the web build needs no Worker type packages.
 function cloudService(profiles: Profile[], dropCreateResponse = false) {
-  const values = new Map(profiles.map((p) => ["global:profile:" + p.id, JSON.stringify(p)]));
+  const values = new Map(profiles.map((p) => [
+    (p.store === "global" ? "global:profile:" : "profile:") + p.id, JSON.stringify(p),
+  ]));
   const env = { TCSTORE: {
     get: async (key: string) => values.get(key) ?? null,
     put: async (key: string, value: string) => values.set(key, value),
@@ -486,7 +488,7 @@ function cloudService(profiles: Profile[], dropCreateResponse = false) {
   return async (t: TestContext, width: number) => {
     const { page, errors } = await openStore(t, width);
     const requests: string[] = [];
-    await page.route(/\/global\/(accounts$|shared\/|profiles\/)/, async (route) => {
+    await page.route(/\/profiles\/|\/global\/(accounts$|shared\/)/, async (route) => {
       const req = route.request();
       const path = new URL(req.url()).pathname;
       const request = new Request("https://worker.test" + path, {
@@ -508,6 +510,82 @@ function cloudService(profiles: Profile[], dropCreateResponse = false) {
     return { page, errors, requests, menu, panel, details, saved };
   };
 }
+
+test("TC retains the old save and API after managing a Global account with the same character ID", async (t) => {
+  const id = "Twin0001";
+  const character: Profile = { id, name: "繁中光戰", purchased: [tc.items[1].id], wishlist: [tc.items[2].id], updatedAt: 1 };
+  const other = { ...character, id: "Twin0002", name: "另一位光戰" };
+  const alt: Profile = { id, name: "國際光戰", store: "global", purchased: [], wishlist: [], updatedAt: 2 };
+  const buyer = { ...alt, id: "Global01", name: "小光", purchased: [data.jp.items.find((p) => p.delivery === "account")!.id] };
+  const device = cloudService([character, alt, buyer]);
+  const { page, menu, panel, details, requests, errors } = await device(t, 390);
+  const tcRaw = JSON.stringify({ version: 1, activeProfileId: id, profiles: [character, other] });
+  const globalRaw = JSON.stringify({ version: 1, activeProfileId: id, profiles: [alt, buyer] });
+  await page.addInitScript(({ tcRaw, globalRaw }) => {
+    if (localStorage.getItem("ffxiv-tc-profiles")) return;
+    localStorage.setItem("ffxiv-tc-profiles", tcRaw);
+    localStorage.setItem("ffxiv-global-profiles", globalRaw);
+  }, { tcRaw, globalRaw });
+  await page.clock.install();
+  await page.goto(base + "/global/#jp");
+  const synced = page.getByText("已同步", { exact: true });
+  await synced.waitFor();
+  await menu.click();
+  await details.click();
+  await panel.getByRole("checkbox", { name: buyer.name }).check();
+  await panel.getByText("啟用群組同步").click();
+  await panel.getByText("解散雲端群組").waitFor();
+  await page.locator("article").getByText("由「同帳號角色」共用", { exact: true }).waitFor();
+  const accounts = () => page.evaluate((key) => localStorage.getItem(key), accountsKey);
+  const managed = await accounts();
+  assert.ok(managed);
+  const adminCode = JSON.parse(managed).accounts[0].code;
+  const readTc = () => page.evaluate(() => localStorage.getItem("ffxiv-tc-profiles"));
+  assert.equal(await readTc(), tcRaw);
+  assert.ok(requests.every((entry) => entry.startsWith("/global/")));
+
+  await menu.click();
+  const start = requests.length;
+  await page.locator('nav[aria-label="商城版本"] a[href="/"]').click();
+  await page.waitForURL(base + "/");
+  await synced.waitFor();
+  await page.clock.fastForward(180_000);
+  assert.equal(await readTc(), tcRaw);
+  assert.equal(requests.length - start, 1);
+  assert.ok(requests[start].startsWith("/profiles/" + id + " "));
+  await menu.click();
+  assert.equal(await details.count(), 0);
+  assert.equal(await panel.locator("code").innerText(), id);
+  for (const invalid of ["G-" + id, adminCode]) {
+    await panel.getByLabel("分享碼", { exact: true }).fill(invalid);
+    assert.ok(await panel.getByRole("button", { name: "匯入", exact: true }).isDisabled());
+  }
+  await menu.click();
+  await page.locator("article").first().getByLabel(/^標記已購買/).click();
+  await page.clock.fastForward(2100);
+  await synced.waitFor();
+  const edited = JSON.parse((await readTc())!).profiles[0];
+  assert.deepEqual(edited, { ...character, updatedAt: edited.updatedAt, purchased: [...character.purchased, tc.items[0].id] });
+  assert.deepEqual(JSON.parse((await readTc())!), { version: 1, activeProfileId: id, profiles: [edited, other] });
+  assert.equal(await accounts(), managed);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles")), globalRaw);
+  assert.ok(requests.slice(start).every((entry) => entry.startsWith("/profiles/" + id + " ") &&
+    !entry.includes(adminCode) && !entry.includes("global:")));
+
+  // A fresh TC browser can still use the eight-character code and export
+  // the untagged backup through the Worker serving both stores.
+  const fresh = await device(t, 1264);
+  await fresh.page.goto(base);
+  await fresh.menu.click();
+  await fresh.panel.getByLabel("分享碼", { exact: true }).fill(id);
+  await fresh.panel.getByRole("button", { name: "匯入", exact: true }).click();
+  await fresh.panel.getByText(id, { exact: true }).waitFor();
+  const downloading = fresh.page.waitForEvent("download");
+  await fresh.panel.getByText("匯出 JSON").click();
+  assert.deepEqual(JSON.parse(readFileSync(await (await downloading).path(), "utf8")), edited);
+  assert.equal(await fresh.page.evaluate((key) => localStorage.getItem(key), accountsKey), null);
+  assert.deepEqual([...errors, ...fresh.errors], []);
+});
 
 test("an open Global character discovers a new cloud group on another device without focus or reimport", async (t) => {
   const ride = data.jp.items.find((item) => item.delivery === "account")!;

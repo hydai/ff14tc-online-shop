@@ -286,8 +286,13 @@ After `npm run build`, run `npm run test:storefront` with Playwright Chromium
 installed, or set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome. The tests
 load the static export locally and intercept image and profile requests. They
 cover existing Taiwan saves, JSON backups, eight-character codes, search,
-filters and store isolation. Both pull requests and Pages builds run the unit
-and browser suites. A failure stops Pages before the artifact upload.
+filters and store isolation. The cross-store test runs the Worker with
+two characters that share the same eight-character ID. It enables a Global
+group, switches back to Taiwan, advances the clock and checks that only
+the Taiwan API is contacted. A fresh browser then imports the edited Taiwan
+character and exports its original backup format. Both pull requests and
+Pages builds run the unit and browser suites. A failure stops Pages before
+the artifact upload.
 
 ## Project Structure
 
