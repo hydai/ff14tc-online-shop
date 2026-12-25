@@ -1,0 +1,143 @@
+# Moving profile rate limits off Workers KV
+
+Assessment on 2026-12-25 against `cd408f1`. The two candidate Workers ran
+locally with synthetic data. This assessment leaves production unchanged.
+
+## Recommendation
+
+Move all three Global counters to one Workers Rate Limiting binding first.
+Keep Taiwan on its existing code path during that rollout. Once Taiwan
+sync and Global polling have been verified together, move Taiwan to a
+separate binding and retire the KV counter helper. No change is needed to
+the website, character codes, account codes, backup format or player records.
+
+The [current Worker](../../worker/src/index.ts) performs a KV read and
+write for each allowed request except CORS preflight, including reads of
+shared items. It also renews the counter's 60-second expiry on every
+successful increment. This measures time since the last write. For example,
+in a sequential test with an in-memory clock, one request every ten seconds
+reached 300 after 2,990 seconds. The next request at 3,000 seconds returned
+429. At 3,050 seconds the key had expired and the request succeeded.
+
+[KV expiration and concurrent writes](https://developers.cloudflare.com/kv/api/write-key-value-pairs/)
+and the [one-write-per-second limit on a single key](https://developers.cloudflare.com/kv/platform/limits/)
+make that counter a poor fit for bursts. The example assumes sequential
+reads that see the preceding write. Live KV counts can also miss updates.
+
+## Proposed behavior
+
+Retain a threshold of 300 requests per 60 seconds for each scope. The
+[Workers Rate Limiting API](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+applies an approximate limit independently at each Cloudflare location.
+That suits traffic control here. The threshold cannot enforce a strict
+worldwide quota. A change of limiter also starts a fresh counter.
+
+| Route | Binding after both stages | Key passed to `limit({ key })` |
+| --- | --- | --- |
+| Taiwan `/profiles/{id}` and existing non-Global fallback | `TC_LIMITER` | `ratelimit:{ip}` |
+| Global `/global/profiles/{id}` and other Global paths | `GLOBAL_LIMITER` | `global:ratelimit:{ip}` |
+| Global `/global/shared/{id}` | `GLOBAL_LIMITER` | `global:shared:ratelimit:{ip}` |
+| Global `/global/accounts` | `GLOBAL_LIMITER` | `global:accounts:ratelimit:{ip}` |
+
+Keep the current IP key for the first rollout to avoid changing two policies
+at once. Players behind the same network can share an IP, so review 429s
+before tightening any threshold. The app has no authenticated user ID.
+Keep share codes, admin codes, request bodies and full paths out of counter
+keys and diagnostic events.
+
+The following examples belong under `ratelimits` in
+[the Worker config](../../worker/wrangler.jsonc). Use only the first entry
+in stage one. The two IDs are local examples. Choose unused positive integer
+strings in the target Cloudflare account. Reusing an ID and key can share
+counters with other Workers. Give test environments their own IDs.
+
+```json
+{
+  "ratelimits": [
+    { "name": "GLOBAL_LIMITER", "namespace_id": "51001", "simple": { "limit": 300, "period": 60 } },
+    { "name": "TC_LIMITER", "namespace_id": "51002", "simple": { "limit": 300, "period": 60 } }
+  ]
+}
+```
+
+- Keep `OPTIONS` ahead of the limiter. Reuse the current route classification
+  and call exactly one limiter before any player-data operation.
+- On `success: false`, keep the existing 429 JSON and CORS headers. If a
+  binding is unavailable or throws, return 503 on the affected path and
+  record the scope and outcome. Avoid an automatic fallback that could
+  send every Global poll back through KV during a service interruption.
+- Keep `TCSTORE` bound to the same records. Let old counter keys expire
+  after their final write. No key scan, deletion or player migration is needed.
+
+## Local results
+
+Measured KV calls per successful request, shown as reads / writes.
+The counts include the actual profile or account operation.
+
+| Request | Current | Global first | Both stores |
+| --- | ---: | ---: | ---: |
+| Taiwan profile GET | 2 / 1 | 2 / 1 | 1 / 0 |
+| Taiwan profile PUT | 1 / 2 | 1 / 2 | 0 / 1 |
+| Global profile GET | 2 / 1 | 1 / 0 | 1 / 0 |
+| Global profile PUT | 1 / 2 | 0 / 1 | 0 / 1 |
+| Shared items, unlinked | 2 / 1 | 1 / 0 | 1 / 0 |
+| Shared items, two members | 5 / 1 | 4 / 0 | 4 / 0 |
+| Shared items, 32 members | 65 / 1 | 64 / 0 | 64 / 0 |
+| Create a two-member account | 6 / 4 | 5 / 3 | 5 / 3 |
+
+The [shared item lookup](../../worker/src/accounts.ts) reads a membership
+index, the account, then an index and profile for each other member. A
+healthy linked group of N members therefore uses 2N key reads per poll
+after the switch. The unlinked path reads one index.
+
+For 100 visible tabs making 60 successful polls each, stage one saves
+6,000 KV reads and 6,000 writes. The 6,000 Worker requests remain. If every
+tab belongs to a two-member group, those polls still use 24,000 KV reads.
+The estimate excludes initial loads, refocusing and edits. It describes
+demand before any platform quota is exhausted.
+
+[KV pricing](https://developers.cloudflare.com/kv/platform/pricing/) lists
+100,000 reads and 1,000 writes per day on Free. On Paid, the included
+monthly quantities are 10 million reads and 1 million writes. At the
+published overage rates, avoiding 6,000 of each saves $0.033 in KV charges
+if both operations are already above their included quantities. Within
+both allowances the immediate savings are capacity only.
+[Worker requests and CPU](https://developers.cloudflare.com/workers/platform/pricing/)
+still count. Separate counters do not reserve those resources or KV usage
+for Taiwan. The target plan, available capacity and production bill were
+not inspected.
+
+## Verification and rollout
+
+The [stable binding](https://developers.cloudflare.com/changelog/post/2025-09-19-ratelimit-workers-ga/)
+works with the locked Wrangler 4.61.1, Workers types 4.20260130.0 and the
+existing compatibility date 2025-01-29 for basic `limit({ key })` calls.
+Both temporary configurations passed [binding type generation](https://developers.cloudflare.com/workers/languages/typescript/),
+the Worker TypeScript check and [Wrangler dry-run packaging](https://developers.cloudflare.com/workers/wrangler/commands/workers/).
+Miniflare 4.20260128.0 ran the bundled handlers with an instrumented in-memory
+KV. A separate test set each native threshold to one to verify 429 handling,
+independent scopes, preflight, CORS and zero KV work on rejected writes.
+Removing the native bindings produced 503 while the first-stage Taiwan
+route continued serving its fixture. These checks do not model real edge
+locations or guarantee production quota availability.
+
+1. Before deployment, confirm the account's plan, namespace IDs, recent
+   request and KV totals, and the current compatible Worker version for
+   rollback. Use synthetic profiles in an isolated environment to check
+   the bindings, shared purchases and legacy Taiwan save round trips.
+2. In the implementation commit, update the Worker configuration and
+   generated types together. Adapt [the Worker tests](../../worker/test/profiles.test.js),
+   [account tests](../../worker/test/accounts.test.js) and [browser harness](../../scripts/storefront.browser.ts)
+   to inject the native bindings. Assert that successful Global requests
+   never touch a counter key. Retain the old Taiwan tests during stage one.
+3. Release the Global-only change before publishing the polling site.
+   Compare Taiwan sync success, 429s, 5xx responses and KV operations by
+   route family with the baseline. If remaining reads threaten Taiwan's
+   capacity, reduce polling demand before increasing Global traffic.
+4. Move Taiwan separately after its legacy eight-character import, edit,
+   export and reload checks pass. Remove KV counter logic and test that
+   neither store writes counter keys. Retain the Global-only version as
+   the [rollback target](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
+   for this step. A Worker rollback leaves stored records intact. If the
+   prior release predates Global endpoints, keep the new site unpublished
+   or restore a compatible frontend before reverting that Worker.
