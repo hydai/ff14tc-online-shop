@@ -140,6 +140,100 @@ test("TC opens an existing multi-character save without fetching Global assets o
   assert.deepEqual(errors, []);
 });
 
+test("TC preserves blank names and keyboard focus when a rename is cancelled", async (t) => {
+  const { page, remote, writes, errors } = await openStore(t, 1264);
+  const blank = { id: "Player01", name: "　 ", purchased: [tc.items[0].id], wishlist: [], updatedAt: 10 };
+  const other = { ...blank, id: "Player02", name: "光戰" };
+  const raw = JSON.stringify({ version: 1, activeProfileId: blank.id, profiles: [blank, other] });
+  remote.set("/profiles/" + blank.id, blank);
+  await page.addInitScript((save) => localStorage.setItem("ffxiv-tc-profiles", save), raw);
+  await page.goto(base);
+  await page.getByText("已同步", { exact: true }).waitFor();
+  const toggle = page.locator("#profile-toggle");
+  const panel = page.locator("#profile-panel");
+  assert.equal(await toggle.innerText(), "未命名角色");
+  assert.equal(await toggle.getAttribute("aria-controls"), null);
+
+  // At the sticky breakpoint the header is already visible partway down the catalog.
+  await page.evaluate(() => window.scrollTo(0, 650));
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await toggle.getAttribute("aria-controls"), "profile-panel");
+  assert.equal(await page.evaluate(() => window.scrollY), 650);
+  const rename = panel.getByRole("button", { name: "重新命名：未命名角色" });
+  await panel.getByRole("button", { name: "刪除：未命名角色" }).waitFor();
+  await rename.click();
+  const input = panel.getByLabel("新的角色名稱");
+  assert.equal(await input.inputValue(), blank.name);
+  await input.fill("取消這次改名");
+  for (const key of ["Enter", "Escape"]) {
+    await input.dispatchEvent("keydown", { key, isComposing: true });
+    assert.ok(await input.isVisible());
+  }
+  await input.press("Escape");
+  await panel.waitFor({ state: "detached" });
+  assert.ok(await toggle.evaluate((el) => document.activeElement === el));
+  assert.equal(await toggle.getAttribute("aria-controls"), null);
+  assert.equal(await page.evaluate(() => window.scrollY), 650);
+
+  await toggle.press("Enter");
+  await rename.waitFor();
+  await toggle.press("Shift+Tab");
+  await panel.waitFor({ state: "detached" });
+  await toggle.click();
+  await panel.getByLabel("分享碼").focus();
+  await page.getByLabel("搜尋商品名稱", { exact: true }).focus();
+  await panel.waitFor({ state: "detached" });
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-tc-profiles")), raw);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
+
+test("TC legacy lists keep their item IDs through filtered card edits, sync and reload", async (t) => {
+  const { page, reads, writes, errors } = await openStore(t);
+  const [owned, wished, next] = tc.items;
+  const legacy = {
+    "ffxiv-tc-purchased": JSON.stringify([owned.id, "delisted"]),
+    "ffxiv-tc-wishlist": JSON.stringify([wished.id]),
+  };
+  await page.addInitScript((lists) => {
+    if (!localStorage.getItem("ffxiv-tc-profiles")) {
+      for (const [key, value] of Object.entries(lists)) localStorage.setItem(key, value);
+    }
+  }, legacy);
+  await page.clock.install();
+  await page.goto(base);
+  await page.getByText("我的角色", { exact: true }).waitFor();
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("ffxiv-tc-profiles")!));
+  const original: Profile = (await saved()).profiles[0];
+  assert.match(original.id, /^[A-Za-z0-9]{8}$/);
+  assert.deepEqual(original.purchased, [owned.id, "delisted"]);
+  assert.deepEqual(original.wishlist, [wished.id]);
+  await page.clock.fastForward(2100);
+  assert.equal(writes.length, 0);
+
+  await page.getByRole("switch", { name: "隱藏已購買" }).click();
+  const first = page.locator("article").first();
+  await first.getByLabel("標記已購買：" + wished.name, { exact: true }).click();
+  await first.getByLabel("加入願望清單：" + next.name, { exact: true }).click();
+  await page.clock.fastForward(2100);
+  await page.getByText("已同步", { exact: true }).waitFor();
+  assert.equal(writes.length, 1);
+  const edited = {
+    ...original, updatedAt: writes[0].updatedAt,
+    purchased: [...original.purchased, wished.id], wishlist: [wished.id, next.id],
+  };
+  assert.deepEqual(writes[0], edited);
+  await page.reload();
+  await page.getByText("已同步", { exact: true }).waitFor();
+  assert.deepEqual(await saved(), { version: 1, activeProfileId: original.id, profiles: [edited] });
+  for (const [key, value] of Object.entries(legacy)) {
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), value);
+  }
+  assert.deepEqual(reads, Array(2).fill("/profiles/" + original.id));
+  assert.deepEqual(errors, []);
+});
+
 test("TC imports an old backup, accepts an eight-character code and saves in the original format", async (t) => {
   const { page, remote, writes, errors } = await openStore(t, 1264);
   const backup = { id: "Player01", name: "光戰", purchased: [], wishlist: [tc.items[0].id], updatedAt: 10 };
