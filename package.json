@@ -10,7 +10,9 @@
     "start": "next start",
     "lint": "eslint",
     "crawl": "npx tsx scripts/crawl.ts",
-    "test": "tsx --test scripts/*.test.ts src/lib/*.test.ts"
+    "crawl:global": "tsx scripts/crawl-global.ts",
+    "test": "tsx --test scripts/*.test.ts src/lib/*.test.ts",
+    "test:storefront": "tsx --test scripts/storefront.browser.ts"
   },
   "dependencies": {
     "next": "16.1.6",

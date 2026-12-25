@@ -30,7 +30,7 @@ export default function Home() {
         onTogglePurchased={togglePurchased}
         onToggleWishlist={toggleWishlist}
         syncStatus={syncStatus}
-        profileControls={<ProfileManager />}
+        headerControls={<ProfileManager />}
       />
 
       <footer className="shell pt-14 pb-11 text-xs leading-[1.8] text-dim">

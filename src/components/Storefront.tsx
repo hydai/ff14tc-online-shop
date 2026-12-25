@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import type { SyncStatus } from "@/hooks/useSync";
+import type { StorageStatus } from "@/components/SyncIndicator";
 import { countTracked, wishlistTotal, type Catalog } from "@/lib/items";
 import { getCategoryCounts, getSaleSummary } from "@/lib/catalogStats";
 import { isOnSale } from "@/lib/priceUtils";
@@ -21,11 +21,11 @@ interface BrowserProps {
 }
 
 interface StorefrontProps extends BrowserProps {
-  syncStatus: SyncStatus;
-  profileControls?: ReactNode;
+  syncStatus: StorageStatus;
+  headerControls?: ReactNode;
 }
 
-export default function Storefront({ syncStatus, profileControls, ...browser }: StorefrontProps) {
+export default function Storefront({ syncStatus, headerControls, ...browser }: StorefrontProps) {
   const { catalog, purchased, wishlist } = browser;
   const { items, market } = catalog;
   const wishlistTotalCost = useMemo(() => wishlistTotal(catalog, wishlist), [catalog, wishlist]);
@@ -34,7 +34,7 @@ export default function Storefront({ syncStatus, profileControls, ...browser }: 
     <>
       <Header
         market={market}
-        profileControls={profileControls}
+        controls={headerControls}
         purchased={countTracked(market, purchased)}
         total={items.length}
         wishlistCount={countTracked(market, wishlist)}
@@ -125,9 +125,19 @@ function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onTog
         />
       </div>
 
+      {market.store === "global" && (
+        <p className="text-sm text-mist">
+          <time dateTime={catalog.crawledAt}>
+            {new Date(catalog.crawledAt).toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei" })}
+          </time>
+          {" "}更新，價格與優惠以官網為準。
+        </p>
+      )}
+
       {saleSummary && (
         <SaleBanner
           summary={saleSummary}
+          snapshot={market.store === "global"}
           active={showSaleOnly}
           onToggle={() => setSaleFilter((on) => !on)}
         />

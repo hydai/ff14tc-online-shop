@@ -1,15 +1,17 @@
 # FFXIV TC Shop List
 
-A web application for browsing the Final Fantasy XIV Taiwan Crystal Store and tracking purchased items.
+Browse the Final Fantasy XIV Taiwan Crystal Store and the Japanese and US
+Online Store catalogs. Track purchases and plan a wishlist.
 
 ## Features
 
-- Browse all crystal store items organized by main and sub-categories
-- Search items by name (supports Chinese characters)
+- Browse the Taiwan store at `/`, Japan at `/global/#jp` and the US at `/global/#us`
+- Search by product name in the selected storefront language
 - Filter by hierarchical main/sub-category navigation
 - Track purchased items with persistent local storage
 - View purchase progress with a visual progress bar
-- Crawl the official FFXIV TW store to update the product database
+- Switch between JPY and USD while retaining Global purchases, wishlist and filters
+- See the delivery scope, regular price and any quoted sale price on Global products
 
 ## Tech Stack
 
@@ -55,7 +57,9 @@ npm run build
 
 `npm run build` first runs `scripts/build-font.ts` (see [Development](#development)), then generates a static export in the `out/` directory, ready for deployment to any static hosting service.
 
-## Data Crawling
+## Updating the catalogs
+
+### Taiwan
 
 To fetch the latest items from the official FFXIV TW crystal store:
 
@@ -69,12 +73,40 @@ npm run crawl
 
 The crawler outputs item data to `data/items.json`.
 
+### Global
+
+The project uses the Japanese/JPY and US English/USD catalog JSON. Run a
+single manual refresh at most once per month from an up-to-date checkout.
+
+```bash
+npm run crawl:global
+```
+
+The command reads the timestamp in `data/global.json` and skips network access
+until the same UTC day and time next month, capped at the end of that month.
+Only one update can run in a checkout. Builds, tests and page visits never call
+the catalog API. There is no scheduled job.
+
+The importer reads each category tree, follows All Items pagination and joins
+the leaf listings by product ID. It sends one request at a time with a one-second
+pause between requests. It never fetches individual detail pages or image files.
+Both regions must pass validation before the combined file replaces the previous
+snapshot. Check any regional differences, review the diff, run `npm test` and
+`npm run build`, then commit the snapshot. A failed import leaves the previous
+file in place. Investigate the cause before retrying.
+
+The browser lazy-loads official thumbnails directly from `file.ffxiv.com.tw`
+or `onlinestore-img.finalfantasyxiv.com`. The repository stores URLs only.
+Prices and availability can change between snapshots. Each product links
+to the official store in the selected region.
+
 ## Catalogs and offline tests
 
-The public page loads only the Taiwan catalog. `createTcCatalog` reads the existing
-export and keeps product IDs, price history and profile share codes compatible
-with existing saves. The shared `Storefront` receives a catalog, saved item IDs
-and toggle handlers. The page owns storage and synchronization.
+The root page loads only the Taiwan catalog. `createTcCatalog` keeps existing
+IDs, price history and character share codes compatible with earlier saves.
+The Global route loads the two Global catalogs and defaults to Japan. It saves
+one local purchase list and wishlist under `ffxiv-global-list-v1` in the browser.
+These lists are independent of TC characters and do not sync to the profile API.
 
 `createGlobalCatalog` accepts an in-memory snapshot for one language and
 currency. Each product needs its category membership resolved before import.
@@ -82,9 +114,12 @@ Global IDs use `global:<product ID>` across currencies. Store prices in integer
 minor units and pass a previous catalog of the same currency to retain history.
 An explicit sale price takes effect on the first observation.
 
-Run `npm test` to exercise both catalogs, including the Japanese/JPY and
-English/USD examples in `scripts/fixtures/globalCatalog.ts`. The examples use
-invented products and local images. No Global data is fetched or published.
+Run `npm test` to check the saved catalogs and exercise the importer with
+invented responses based on `scripts/fixtures/globalCatalog.ts`.
+
+After `npm run build`, run `npm run test:storefront` with Playwright Chromium
+installed, or set `PLAYWRIGHT_CHANNEL=chrome` to use installed Chrome. This test
+loads the static export locally and intercepts image and profile requests.
 
 ## Project Structure
 
@@ -96,10 +131,12 @@ src/
   lib/           # Data access layer
   types/         # TypeScript type definitions
 scripts/
-  crawl.ts       # Store crawler script
+  crawl.ts       # Taiwan store crawler
+  crawl-global.ts # Monthly JP/US importer
   build-font.ts  # Downloads Noto Sans TC and cuts it to the characters the site uses
 data/
-  items.json     # Pre-crawled product data
+  items.json     # Taiwan catalog
+  global.json    # Japanese and US catalogs with separate price histories
 ```
 
 ## License

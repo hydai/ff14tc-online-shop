@@ -62,7 +62,8 @@ test("the same saved IDs render as localized products with independent totals an
     assert.match(header, /已購買 · 33.3%/);
     assert.ok(header.includes(jp ? "願望 2 件3,700JPY" : "願望 2 件28.99USD"));
     assert.doesNotMatch(page.textContent, /水晶/);
-    assert.match(page.textContent, /1 件商品降價中/);
+    assert.match(page.textContent, /1 件特價商品/);
+    assert.equal(page.querySelector("time")?.getAttribute("datetime"), catalog.crawledAt);
     const [coat, ride, free] = page.querySelectorAll("article");
     assert.equal(coat.querySelector("h3")?.getAttribute("lang"), catalog.market.lang);
     assert.ok(coat.textContent.includes(jp ? "衣装" : "Clothing"));

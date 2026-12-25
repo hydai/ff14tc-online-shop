@@ -14,7 +14,6 @@ const DEBOUNCE_MS = 2000;
 
 export function useSync() {
   const [status, setStatus] = useState<SyncStatus>("offline");
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPushedAtRef = useRef<number>(0);
 
   const pull = useCallback(async () => {
@@ -53,21 +52,27 @@ export function useSync() {
 
   // Push on store change (debounced)
   useEffect(() => {
+    let pending: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = subscribe(() => {
       const profile = getActiveProfileData();
       if (!profile) return;
       // Only push if the profile has been updated since last push
       if (profile.updatedAt <= lastPushedAtRef.current) return;
 
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => {
-        push();
+      clearTimeout(pending);
+      pending = setTimeout(() => {
+        pending = undefined;
+        void push();
       }, DEBOUNCE_MS);
     });
 
     return () => {
       unsubscribe();
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      // A client-side switch to Global unmounts this page during the debounce.
+      if (pending !== undefined) {
+        clearTimeout(pending);
+        void push();
+      }
     };
   }, [push]);
 

@@ -2,8 +2,20 @@
 
 import type { SyncStatus } from "@/hooks/useSync";
 
+export type StorageStatus = SyncStatus | "local" | "temporary";
+
 // `offline` also means "no active character, so nothing is synced", hence 未同步.
-const STATUS: Record<SyncStatus, { label: string; dot: string; text: string }> = {
+const STATUS: Record<StorageStatus, { label: string; dot: string; text: string }> = {
+  local: {
+    label: "僅存本機",
+    dot: "bg-dim",
+    text: "text-mist",
+  },
+  temporary: {
+    label: "僅暫存於本頁",
+    dot: "bg-danger",
+    text: "text-danger",
+  },
   synced: {
     label: "已同步",
     dot: "bg-aether ring-[3px] ring-aether/20",
@@ -26,7 +38,7 @@ const STATUS: Record<SyncStatus, { label: string; dot: string; text: string }> =
   },
 };
 
-export default function SyncIndicator({ status }: { status: SyncStatus }) {
+export default function SyncIndicator({ status }: { status: StorageStatus }) {
   const { label, dot, text } = STATUS[status];
   return (
     <span
