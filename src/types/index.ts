@@ -37,6 +37,8 @@ export type Store = Market["store"];
 
 export interface GlobalItem extends StoreItem {
   id: `global:${number}`;
+  nameLanguage?: string;
+  categoryLanguage?: string;
   skuId: string;
   regularPrice: number;
   delivery: "account" | "character";

@@ -1,50 +1,46 @@
 "use client";
 
+import { useStoreLanguage } from "./StoreLanguage";
 import type { SyncStatus } from "@/lib/profileStore";
 
 // `offline` also means "no active character, so nothing is synced", hence 未同步.
-const STATUS: Record<SyncStatus, { label: string; dot: string; text: string }> = {
+const STATUS: Record<SyncStatus, { dot: string; color: string }> = {
   local: {
-    label: "僅存本機",
     dot: "bg-dim",
-    text: "text-mist",
+    color: "text-mist",
   },
   temporary: {
-    label: "僅暫存於本頁",
     dot: "bg-danger",
-    text: "text-danger",
+    color: "text-danger",
   },
   synced: {
-    label: "已同步",
     dot: "bg-aether ring-[3px] ring-aether/20",
-    text: "text-aether-text",
+    color: "text-aether-text",
   },
   syncing: {
-    label: "同步中…",
     dot: "bg-gold motion-safe:animate-pulse",
-    text: "text-gold-light",
+    color: "text-gold-light",
   },
   error: {
-    label: "同步失敗",
     dot: "bg-danger",
-    text: "text-danger",
+    color: "text-danger",
   },
   offline: {
-    label: "未同步",
     dot: "bg-dim",
-    text: "text-dim",
+    color: "text-dim",
   },
 };
 
 export default function SyncIndicator({ status }: { status: SyncStatus }) {
-  const { label, dot, text } = STATUS[status];
+  const { text } = useStoreLanguage();
+  const { dot, color } = STATUS[status];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold ${text}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold ${color}`}
     >
       <span aria-hidden="true" className={`size-2 rounded-full ${dot}`} />
       {/* As wide as the longest label, so a status change cannot re-wrap the header. */}
-      <span className="min-w-[4em]">{label}</span>
+      <span className="min-w-[4em]">{text.status[status]}</span>
     </span>
   );
 }

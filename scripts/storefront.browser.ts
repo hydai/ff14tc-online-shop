@@ -142,3 +142,63 @@ test("a migrated Global list stays local until enabled, then works through a Glo
   assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-tc-profiles")), null);
   assert.deepEqual(errors, []);
 });
+
+test("Global languages, search and comparison preserve the selected market and character", async (t) => {
+  const { page, reads, writes, errors } = await openStore(t);
+  const jp = data.jp.items.find((item) => item.price > 0 && data.us.items.some((us) => us.id === item.id && us.price > 0))!;
+  const us = data.us.items.find((item) => item.id === jp.id)!;
+  await page.addInitScript((id) => {
+    localStorage.setItem("ffxiv-global-list-v1", JSON.stringify({ purchased: [], wishlist: [id] }));
+  }, jp.id);
+  await page.goto(base + "/global/#jp");
+  await page.getByText("僅存本機", { exact: true }).waitFor();
+  const select = page.getByRole("combobox");
+  const card = page.locator("article");
+  const search = page.getByLabel("搜尋商品名稱", { exact: true });
+  const saved = await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles"));
+
+  await page.getByRole("switch", { name: "只看願望清單" }).click();
+  await search.fill(us.name.toUpperCase());
+  assert.equal(await card.count(), 1);
+  assert.equal(await card.locator("h3").innerText(), jp.name);
+  await select.selectOption("en");
+  assert.equal(await card.locator("h3").innerText(), us.name);
+  assert.equal(await card.locator("a").getAttribute("href"), jp.detailUrl);
+  assert.ok((await card.textContent())?.includes("JPY"));
+  await page.getByLabel("Search items", { exact: true }).fill(jp.name);
+  await page.getByRole("switch", { name: "Compare prices" }).click();
+  assert.deepEqual(await card.locator("h3").allTextContents(), [jp.name, us.name]);
+  assert.deepEqual(await card.locator("a").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
+    [jp.detailUrl, us.detailUrl]);
+  const summary = page.getByRole("region", { name: "Wishlist total" });
+  const rate = summary.locator("input");
+  assert.equal(await rate.inputValue(), "");
+  assert.ok((await summary.innerText()).includes(jp.price.toLocaleString("en-US")));
+  assert.ok((await summary.innerText()).includes((us.price / 100).toFixed(2)));
+  await rate.fill("150");
+  const yen = `≈ ${Math.round(us.price * 1.5).toLocaleString("en-US")} JPY`;
+  await card.getByText(yen, { exact: true }).waitFor();
+  await summary.getByText(yen, { exact: true }).waitFor();
+  await rate.fill("-2");
+  await summary.getByRole("alert").waitFor();
+  assert.ok(!(await card.innerText()).includes("≈"));
+  await page.locator('a[href="#us"]').click();
+  await page.locator('a[href="#us"][aria-current="page"]').waitFor();
+  await select.selectOption("ja");
+  await page.getByRole("switch", { name: "価格を比較" }).click();
+  assert.equal(await card.locator("h3").innerText(), jp.name);
+  assert.equal(await card.locator("a").getAttribute("href"), us.detailUrl);
+  assert.ok((await card.textContent())?.includes("USD"));
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles")), saved);
+  await page.reload();
+  await page.getByRole("combobox", { name: "表示言語" }).waitFor();
+  assert.equal(await select.inputValue(), "ja");
+  assert.equal(await page.getByRole("switch", { name: "価格を比較" }).getAttribute("aria-checked"), "false");
+  await page.locator('a[href="/"]').first().click();
+  await page.getByText("水晶商城", { exact: true }).waitFor();
+  assert.equal(await select.count(), 0);
+  assert.equal(await page.title(), "FFXIV 水晶商城清單");
+  assert.deepEqual(reads, []);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});

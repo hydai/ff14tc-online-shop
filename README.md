@@ -6,13 +6,14 @@ Online Store catalogs. Track purchases and plan a wishlist.
 ## Features
 
 - Browse the Taiwan store at `/`, Japan at `/global/#jp` and the US at `/global/#us`
-- Search by product name in the selected storefront language
+- Search both Japanese and English names in either Global region
 - Filter by hierarchical main/sub-category navigation
 - Track purchased items with persistent local storage
 - View purchase progress with a visual progress bar
 - Switch between JPY and USD while retaining Global purchases, wishlist and filters
 - Manage separate characters, share codes and JSON backups for Taiwan and Global
 - See the delivery scope, regular price and any quoted sale price on Global products
+- Compare JP and US prices and wishlist totals with an optional USD to JPY estimate
 
 ## Tech Stack
 
@@ -101,6 +102,27 @@ or `onlinestore-img.finalfantasyxiv.com`. The repository stores URLs only.
 Prices and availability can change between snapshots. Each product links
 to the official store in the selected region.
 
+## Global language and prices
+
+The Global language menu offers Traditional Chinese, Japanese and English.
+Traditional Chinese is the default and shows the selected store's original
+product and category names. Japanese or English selects the corresponding
+official labels where available. The browser remembers this choice in
+`ffxiv-global-language`. Language changes leave the store, prices, links
+and active character unchanged. Search matches both names and ignores
+case and character width.
+
+Turn on **跨區比價** (Compare prices) to see both official listings on each
+card. The selected store determines the product list and sale filters.
+The comparison uses the same product ID and SKU across the two stores.
+The wishlist summary includes the whole active wishlist, even while filtering.
+It reports missing quotes separately and counts zero-priced items as listed.
+
+The optional rate field takes yen per US dollar with up to four decimal
+places. It applies only to the current view. Estimates exclude fees and round
+to the nearest yen after adding up US cents. No exchange rate is fetched or
+saved. Prices and regional availability come from the monthly catalog.
+
 ## Store selection and profiles
 
 The store selector links to Taiwan, Japan and the US. Bookmark the URL to
@@ -139,8 +161,8 @@ Global IDs use `global:<product ID>` across currencies. Store prices in integer
 minor units and pass a previous catalog of the same currency to retain history.
 An explicit sale price takes effect on the first observation.
 
-Run `npm test` to check the saved catalogs, profile migrations, synchronization
-and Worker routes. Importer tests use invented responses based on
+Run `npm test` to check the saved catalogs, localized labels, price comparisons,
+profile migrations, synchronization and Worker routes. Importer tests use invented responses based on
 `scripts/fixtures/globalCatalog.ts`. Worker tests use an in-memory KV substitute.
 
 After `npm run build`, run `npm run test:storefront` with Playwright Chromium

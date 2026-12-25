@@ -1,16 +1,19 @@
 import Link from "next/link";
 import type { Market } from "@/types";
+import type { Language } from "@/lib/storeText";
+import { useStoreLanguage } from "./StoreLanguage";
 
 const options = [
-  { label: "繁中服", currency: "crystal", unit: "TC", path: "/" },
-  { label: "國際服・日區", currency: "JPY", unit: "JPY", path: "#jp" },
-  { label: "國際服・美區", currency: "USD", unit: "USD", path: "#us" },
+  { label: "tc", currency: "crystal", unit: "TC", path: "/" },
+  { label: "jp", currency: "JPY", unit: "JPY", path: "#jp" },
+  { label: "us", currency: "USD", unit: "USD", path: "#us" },
 ] as const;
 
 export default function StoreSwitcher({ market, crawledAt }: { market: Market; crawledAt: string }) {
+  const { language, text, changeLanguage } = useStoreLanguage();
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <nav aria-label="商城版本" className="flex w-full gap-1.5 sm:w-auto">
+      <nav aria-label={text.selector} className="flex w-full gap-1.5 sm:w-auto">
         {options.map(({ label, currency, unit, path }) => {
           const props = {
             "aria-current": market.currency === currency ? "page" as const : undefined,
@@ -20,7 +23,7 @@ export default function StoreSwitcher({ market, crawledAt }: { market: Market; c
                 : "border-gold/30 bg-panel"
             }`,
           };
-          const title = <>{label}<span className="font-display text-base leading-none">{unit}</span></>;
+          const title = <>{text[label]}<span className="font-display text-base leading-none">{unit}</span></>;
           // Keep the current filters and profile mounted across Global regions.
           if (market.store === "global" && currency !== "crystal") {
             return <a key={currency} href={path} {...props}>{title}</a>;
@@ -29,12 +32,26 @@ export default function StoreSwitcher({ market, crawledAt }: { market: Market; c
           return <Link key={currency} href={href} prefetch={false} {...props}>{title}</Link>;
         })}
       </nav>
+      {changeLanguage && (
+        <label className="inline-flex items-center gap-2 text-sm font-bold text-mist max-sm:order-last">
+          <span className="max-sm:sr-only">{text.language}</span>
+          <select
+            className="h-11 cursor-pointer border-2 border-gold/30 bg-panel px-2 text-parchment hover:border-gold"
+            value={language}
+            onChange={(event) => changeLanguage(event.target.value as Language)}
+          >
+            <option value="zh-TW" lang="zh-TW">繁體中文</option>
+            <option value="ja" lang="ja">日本語</option>
+            <option value="en" lang="en">English</option>
+          </select>
+        </label>
+      )}
       {market.store === "global" && (
-        <p className="text-sm text-mist">
+        <p className="text-xs text-mist max-sm:flex-1 sm:text-[13px]">
           <time dateTime={crawledAt}>
-            {new Date(crawledAt).toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei" })}
+            {new Date(crawledAt).toLocaleDateString(language, { timeZone: "Asia/Taipei" })}
           </time>
-          {" "}更新，價格與優惠以官網為準。
+          {" "}{text.date}
         </p>
       )}
     </div>

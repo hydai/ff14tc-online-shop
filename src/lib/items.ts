@@ -3,6 +3,7 @@ import type { CrawlResult, GlobalItem, GlobalMarket, Market } from "@/types";
 export interface Category {
   id: string;
   name: string;
+  language?: string;
 }
 
 export interface MainCategory extends Category {

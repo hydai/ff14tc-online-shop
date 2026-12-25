@@ -1,5 +1,6 @@
 "use client";
 
+import { useStoreLanguage } from "./StoreLanguage";
 import type { Category } from "@/lib/items";
 import { subCountKey, type CategoryCounts } from "@/lib/catalogStats";
 
@@ -80,8 +81,9 @@ export default function CategoryFilter({
   onMainChange,
   onSubChange,
 }: CategoryFilterProps) {
+  const { text } = useStoreLanguage();
   return (
-    <nav aria-label="商品分類" className="flex flex-col gap-1.5">
+    <nav aria-label={text.categories} className="flex flex-col gap-1.5">
       {/*
         One line that scrolls sideways below 640px. From there up it wraps instead: the scrollbar is hidden, so a mouse could not reach the tabs that overflow.
         The padding (4px 8px 10px 6px) and the 10px line gap keep each tab's 4px offset shadow clear of the row's edge and of the next line.
@@ -89,7 +91,7 @@ export default function CategoryFilter({
       */}
       <div className="flex gap-x-1.5 overflow-x-auto scrollbar-none -mt-0.5 -mr-1 -ml-1.5 scroll-px-3 pt-1.5 pr-3 pb-2.5 pl-3 sm:m-0 sm:flex-wrap sm:gap-y-2.5 sm:overflow-x-visible sm:pt-1 sm:pr-2 sm:pl-1.5">
         <MainTab
-          label="全部"
+          label={text.all}
           count={counts.total}
           active={selectedMain === ""}
           onClick={() => onMainChange("")}
@@ -97,7 +99,7 @@ export default function CategoryFilter({
         {mainCategories.map((cat) => (
           <MainTab
             key={cat.id}
-            language={language}
+            language={cat.language ?? language}
             label={cat.name}
             count={counts.byMain[cat.id] ?? 0}
             active={selectedMain === cat.id}
@@ -108,7 +110,7 @@ export default function CategoryFilter({
       {selectedMain && subCategories.length > 0 && (
         <div className="flex flex-wrap gap-2 px-1.5">
           <SubTab
-            label="全部子類"
+            label={text.allSub}
             count={counts.byMain[selectedMain] ?? 0}
             active={selectedSub === ""}
             onClick={() => onSubChange("")}
@@ -116,7 +118,7 @@ export default function CategoryFilter({
           {subCategories.map((sub) => (
             <SubTab
               key={sub.id}
-              language={language}
+              language={sub.language ?? language}
               label={sub.name}
               count={counts.bySub[subCountKey(selectedMain, sub.id)] ?? 0}
               active={selectedSub === sub.id}

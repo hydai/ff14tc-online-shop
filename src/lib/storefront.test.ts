@@ -6,8 +6,10 @@ import { parse } from "node-html-parser";
 import tcData from "../../data/items.json";
 import { globalFixture } from "../../scripts/fixtures/globalCatalog";
 import Storefront from "../components/Storefront";
+import { ComparisonSummary, RegionalPrices } from "../components/PriceComparison";
 import { getSaleSummary } from "./catalogStats";
 import { createGlobalCatalog } from "./globalCatalog";
+import { indexQuotes, parseRate } from "./regionalPrices";
 import { createTcCatalog, type Catalog } from "./items";
 import { hasPriceDropped, isOnSale } from "./priceUtils";
 import { makeItem } from "./testFixtures";
@@ -50,6 +52,26 @@ test("TC cards keep the crystal unit, purchase state, live store link and price 
   assert.ok(page.querySelector('article [title="原價 1,350 水晶, 現價 945 水晶"]'));
   assert.equal(page.querySelector("article a")?.getAttribute("href"), item.detailUrl);
   assert.equal(page.querySelector("article s")?.textContent, "1,350");
+});
+
+test("comparison cards and totals distinguish an absent listing from a listed free item", () => {
+  const jp = createGlobalCatalog(globalFixture("JPY"));
+  const us = createGlobalCatalog(globalFixture("USD"));
+  us.items.pop();
+  const quotes = indexQuotes({ jp, us });
+  const card = parse(renderToStaticMarkup(createElement(RegionalPrices, {
+    pair: quotes.get("global:85")!, currency: "JPY", rate: parseRate("150"),
+  })));
+  assert.match(card.textContent, /0JPY/);
+  assert.match(card.textContent, /此區無報價/);
+  assert.doesNotMatch(card.textContent, /0\.00USD|≈/);
+  assert.equal(card.querySelectorAll("a").length, 1);
+  assert.equal(card.querySelector("a")?.getAttribute("href"), jp.items[2].detailUrl);
+  const summary = parse(renderToStaticMarkup(createElement(ComparisonSummary, {
+    quotes, wishlist: new Set(["global:85"]), rateText: "150", onRateChange: () => {},
+  })));
+  assert.match(summary.textContent, /JPY0USD—/);
+  assert.match(summary.textContent, /有 1 件無報價，未計入/);
 });
 
 test("the same saved IDs render as localized products with independent totals and delivery labels", () => {

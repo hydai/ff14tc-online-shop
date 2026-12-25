@@ -86,9 +86,9 @@ export class ProfileController {
     this.schedule(profile.id);
   }
 
-  toggle(field: "purchased" | "wishlist", id: string) {
+  toggle(field: "purchased" | "wishlist", id: string, defaultName = "光之戰士") {
     if (!validItems(this.store, [id])) return;
-    const profile = this.active ?? newProfile(this.store, "光之戰士");
+    const profile = this.active ?? newProfile(this.store, defaultName);
     const items = new Set(profile[field]);
     if (items.has(id)) items.delete(id);
     else items.add(id);

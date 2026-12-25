@@ -1,11 +1,14 @@
 "use client";
 
+import { useStoreLanguage } from "./StoreLanguage";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { SyncStatus } from "@/lib/profileStore";
 import StoreSwitcher from "@/components/StoreSwitcher";
 import { countTracked, wishlistTotal, type Catalog } from "@/lib/items";
 import { getCategoryCounts, getSaleSummary } from "@/lib/catalogStats";
 import { isOnSale } from "@/lib/priceUtils";
+import { matchesName, normalizeSearch, parseRate } from "@/lib/regionalPrices";
+import { ComparisonSummary } from "./PriceComparison";
 import Header from "@/components/Header";
 import SearchBar from "@/components/SearchBar";
 import Switch from "@/components/Switch";
@@ -50,7 +53,8 @@ export default function Storefront({ syncStatus, headerControls, ...browser }: S
 
 function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onToggleWishlist }: BrowserProps) {
   const { items, categories, market } = catalog;
-  const saleSummary = useMemo(() => getSaleSummary(items), [items]);
+  const { text, quotes } = useStoreLanguage();
+  const saleSummary = useMemo(() => getSaleSummary(items, text.upTo), [items, text]);
   const categoryCounts = useMemo(() => getCategoryCounts(items), [items]);
   const [search, setSearch] = useState("");
   const [mainId, setMainId] = useState("");
@@ -58,6 +62,8 @@ function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onTog
   const [hidePurchased, setHidePurchased] = useState(false);
   const [showWishlistOnly, setShowWishlistOnly] = useState(false);
   const [saleFilter, setSaleFilter] = useState(false);
+  const [compare, setCompare] = useState(false);
+  const [rateText, setRateText] = useState("");
 
   // A different market or an ended sale can remove a filter from the page.
   const showSaleOnly = saleFilter && saleSummary !== null;
@@ -84,10 +90,11 @@ function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onTog
   };
 
   const filtered = useMemo(() => {
-    const query = search.toLowerCase();
+    const query = quotes ? normalizeSearch(search) : search.toLowerCase();
     return items.filter((item) => {
-      if (query && !item.name.toLowerCase().includes(query)) {
-        return false;
+      if (query) {
+        const pair = quotes?.get(item.id);
+        if (pair ? !matchesName(pair, query) : !item.name.toLowerCase().includes(query)) return false;
       }
       if (selectedMain && item.mainCategoryId !== selectedMain) {
         return false;
@@ -106,26 +113,33 @@ function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onTog
       }
       return true;
     });
-  }, [items, search, selectedMain, selectedSub, hidePurchased, showWishlistOnly, showSaleOnly, purchased, wishlist]);
+  }, [items, quotes, search, selectedMain, selectedSub, hidePurchased, showWishlistOnly, showSaleOnly, purchased, wishlist]);
 
   return (
     <main className="shell flex flex-col gap-[18px] pt-6">
       <StoreSwitcher market={market} crawledAt={catalog.crawledAt} />
-      <div className="flex flex-wrap items-center gap-3">
+      <div className={quotes
+        ? "grid grid-cols-3 items-center gap-1.5 sm:flex sm:flex-wrap sm:gap-3"
+        : "flex flex-wrap items-center gap-3"}>
         <SearchBar value={search} onChange={setSearch} />
         <Switch
-          label="隱藏已購買"
+          label={text.hideOwned}
           checked={hidePurchased}
           onChange={setHidePurchased}
           tone="parchment"
         />
         <Switch
-          label="只看願望清單"
+          label={text.wishlistOnly}
           checked={showWishlistOnly}
           onChange={setShowWishlistOnly}
           tone="gold"
         />
+        {quotes && <Switch label={text.compare} checked={compare} onChange={setCompare} tone="gold" />}
       </div>
+
+      {quotes && compare && (
+        <ComparisonSummary quotes={quotes} wishlist={wishlist} rateText={rateText} onRateChange={setRateText} />
+      )}
 
       {saleSummary && (
         <SaleBanner
@@ -149,15 +163,17 @@ function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onTog
 
       {/* `normal`, as in the design mockup: Tailwind's 1.5 makes the line 27.5px tall, which puts the grid on a half pixel. */}
       <p ref={countLineRef} tabIndex={-1} className="flex items-baseline gap-2 text-[13px] leading-[normal] font-bold text-mist">
-        <span>顯示</span>
+        <span>{text.showing}</span>
         <span className="font-display text-[26px] leading-none font-black text-parchment">
           {filtered.length.toLocaleString("en-US")}
         </span>
-        <span>/ {items.length.toLocaleString("en-US")} 件商品</span>
+        <span>/ {items.length.toLocaleString("en-US")} {text.items}</span>
       </p>
 
       <ItemGrid
         items={filtered}
+        compare={compare}
+        rate={parseRate(rateText)}
         market={market}
         purchased={purchased}
         wishlist={wishlist}

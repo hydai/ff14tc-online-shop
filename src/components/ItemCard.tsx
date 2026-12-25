@@ -1,11 +1,16 @@
 "use client";
 
+import { useStoreLanguage } from "./StoreLanguage";
+import { RegionalPrices } from "./PriceComparison";
+import type { Quotes } from "@/lib/regionalPrices";
 import type { CatalogItem, Market } from "@/types";
 import { currencyLabel, formatAmount, getComparisonPrice, getPriceBadgeLabel, isOnSale } from "@/lib/priceUtils";
 import { CheckIcon, CrystalIcon, ExternalLinkIcon, HeartIcon } from "./icons";
 
 interface ItemCardProps {
   item: CatalogItem;
+  pair?: Quotes;
+  rate: number | null;
   market: Market;
   purchased: boolean;
   isWishlisted: boolean;
@@ -16,17 +21,20 @@ interface ItemCardProps {
 // The square inside a card button while the button is off.
 const SQUARE_OFF = "border-parchment/30 bg-night/72 text-parchment";
 
-export default function ItemCard({ item, market, purchased, isWishlisted, onToggle, onToggleWishlist }: ItemCardProps) {
+export default function ItemCard({ item, market, pair, rate, purchased, isWishlisted, onToggle, onToggleWishlist }: ItemCardProps) {
+  const { text } = useStoreLanguage();
   const dropped = isOnSale(item);
   const badgeLabel = getPriceBadgeLabel(item);
   const reference = getComparisonPrice(item);
   const referencePrice = reference === null ? null : formatAmount(reference, market.currency);
   const price = formatAmount(item.price, market.currency);
   const unit = currencyLabel(market.currency);
-  const language = market.store === "global" ? market.lang : undefined;
+  const sourceLanguage = market.store === "global" ? market.lang : undefined;
+  const language = "delivery" in item ? item.nameLanguage ?? sourceLanguage : sourceLanguage;
+  const categoryLanguage = "delivery" in item ? item.categoryLanguage ?? sourceLanguage : sourceLanguage;
   // The link shows only an icon, so its title names it for screen readers and is its tooltip.
   // With an aria-label as well, Chromium would read the same text again as the description.
-  const storeLabel = `前往官網購買：${item.name}（另開分頁）`;
+  const storeLabel = text.buy(item.name);
 
   // Purchased wins: a purchased item's price is dim even when it dropped.
   const priceColour = purchased ? "text-dim" : dropped ? "text-aether-light" : "text-parchment";
@@ -52,13 +60,13 @@ export default function ItemCard({ item, market, purchased, isWishlisted, onTogg
           {purchased && (
             <span className="absolute -inset-x-[10%] top-[46%] flex -rotate-8 items-center justify-center gap-2 bg-parchment py-1.5 text-sm font-black tracking-[0.3em] text-night shadow-band">
               <CheckIcon className="size-3.5" strokeWidth={3.2} />
-              已購買
+              {text.purchased}
             </span>
           )}
         </div>
-        {badgeLabel && referencePrice !== null && (
+        {!pair && badgeLabel && referencePrice !== null && (
           <span
-            title={`原價 ${referencePrice} ${unit}, 現價 ${price} ${unit}`}
+            title={`${text.regular} ${referencePrice} ${unit}, ${text.current} ${price} ${unit}`}
             className={`absolute -bottom-3 left-2.5 -skew-x-12 px-2.5 py-px font-display text-xl leading-[1.15] font-black shadow-badge ${
               dropped ? "bg-aether text-aether-ink" : "bg-tag text-parchment"
             }`}
@@ -71,7 +79,7 @@ export default function ItemCard({ item, market, purchased, isWishlisted, onTogg
           <button
             type="button"
             onClick={onToggleWishlist}
-            aria-label={isWishlisted ? `移出願望清單：${item.name}` : `加入願望清單：${item.name}`}
+            aria-label={isWishlisted ? text.unwish(item.name) : text.wish(item.name)}
             className="group/btn grid size-11 cursor-pointer place-items-center"
           >
             <span
@@ -85,7 +93,7 @@ export default function ItemCard({ item, market, purchased, isWishlisted, onTogg
           <button
             type="button"
             onClick={onToggle}
-            aria-label={purchased ? `取消已購買：${item.name}` : `標記已購買：${item.name}`}
+            aria-label={purchased ? text.unmark(item.name) : text.mark(item.name)}
             className="group/btn grid size-11 cursor-pointer place-items-center"
           >
             <span
@@ -101,48 +109,54 @@ export default function ItemCard({ item, market, purchased, isWishlisted, onTogg
       <div className="flex flex-1 flex-col gap-2 px-3 pt-[22px] pb-3">
         {/* `normal`, as in the design mockup: Tailwind's 1.5 makes the tag, and so every card, half a pixel taller. */}
         <span className="-skew-x-12 self-start bg-tag px-2 py-0.5 text-[11px] leading-[normal] font-black tracking-[0.06em] text-silver">
-          <span lang={language} className="inline-block skew-x-12">{item.subCategoryName || item.mainCategoryName}</span>
+          <span lang={categoryLanguage} className="inline-block skew-x-12">{item.subCategoryName || item.mainCategoryName}</span>
         </span>
         {"delivery" in item && (
           <span className="text-xs font-bold text-mist">
-            {item.delivery === "account" ? "服務帳號共用" : "單一角色"}
+            {item.delivery === "account" ? text.account : text.character}
           </span>
         )}
-        <h3
-          lang={language}
-          className={`line-clamp-2 min-h-[2.8em] text-[15px] leading-[1.4] font-black wrap-anywhere ${
-            purchased ? "text-dim" : "text-parchment"
-          }`}
-        >
-          {item.name}
-        </h3>
-        <div className="mt-auto flex items-center justify-between gap-2">
-          {/* On the narrowest cards (150px) the two widest sale prices leave no room for the link, so there the struck price wraps under the price. */}
-          <div className="flex flex-wrap items-center gap-x-2">
-            {market.currency === "crystal" && <CrystalIcon variant="price" />}
-            <span className={`font-display text-[28px] leading-none font-black ${priceColour}`}>{price}</span>
-            <span className={market.currency === "crystal" ? "sr-only" : "text-xs font-bold text-mist"}>{unit}</span>
-            {referencePrice !== null && (
-              <>
-                <span className="sr-only">原價</span>
-                <s className="font-display text-[17px] font-bold text-dim">{referencePrice}</s>
-              </>
-            )}
-          </div>
-          {/* The crawler keeps detailUrl on the listing that is live now, so a sale opens the sale page.
-              The padding makes a 44px target around the 20px icon, and the negative margins keep it out of the layout. */}
-          {item.detailUrl && (
-            <a
-              href={item.detailUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={storeLabel}
-              className={`-m-3 grid shrink-0 p-3 hover:text-gold ${purchased ? "text-dim" : "text-parchment"}`}
+        {pair ? (
+          <RegionalPrices pair={pair} currency={market.currency} rate={rate} />
+        ) : (
+          <>
+            <h3
+              lang={language}
+              className={`line-clamp-2 min-h-[2.8em] text-[15px] leading-[1.4] font-black wrap-anywhere ${
+                purchased ? "text-dim" : "text-parchment"
+              }`}
             >
-              <ExternalLinkIcon className="size-5" />
-            </a>
-          )}
-        </div>
+              {item.name}
+            </h3>
+            <div className="mt-auto flex items-center justify-between gap-2">
+              {/* On the narrowest cards (150px) the two widest sale prices leave no room for the link, so there the struck price wraps under the price. */}
+              <div className="flex flex-wrap items-center gap-x-2">
+                {market.currency === "crystal" && <CrystalIcon variant="price" />}
+                <span className={`font-display text-[28px] leading-none font-black ${priceColour}`}>{price}</span>
+                <span className={market.currency === "crystal" ? "sr-only" : "text-xs font-bold text-mist"}>{unit}</span>
+                {referencePrice !== null && (
+                  <>
+                    <span className="sr-only">{text.regular}</span>
+                    <s className="font-display text-[17px] font-bold text-dim">{referencePrice}</s>
+                  </>
+                )}
+              </div>
+              {/* The crawler keeps detailUrl on the listing that is live now, so a sale opens the sale page.
+                  The padding makes a 44px target around the 20px icon, and the negative margins keep it out of the layout. */}
+              {item.detailUrl && (
+                <a
+                  href={item.detailUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={storeLabel}
+                  className={`-m-3 grid shrink-0 p-3 hover:text-gold ${purchased ? "text-dim" : "text-parchment"}`}
+                >
+                  <ExternalLinkIcon className="size-5" />
+                </a>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </article>
   );

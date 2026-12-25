@@ -1,5 +1,6 @@
 "use client";
 
+import { useStoreLanguage } from "./StoreLanguage";
 import type { SaleSummary } from "@/lib/catalogStats";
 
 interface SaleBannerProps {
@@ -10,18 +11,21 @@ interface SaleBannerProps {
 }
 
 export default function SaleBanner({ summary, snapshot, active, onToggle }: SaleBannerProps) {
+  const { text } = useStoreLanguage();
   return (
     <section
-      aria-label="降價商品"
-      className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 bg-aether py-3 pr-3.5 pl-5 text-aether-ink"
+      aria-label={text.sales}
+      className={`flex flex-wrap items-center justify-between gap-x-5 gap-y-3 bg-aether py-3 pr-3.5 pl-5 text-aether-ink ${
+        snapshot ? "max-sm:gap-x-2 max-sm:pl-3" : ""
+      }`}
     >
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1.5 sm:gap-x-4">
+      <div className={`flex flex-wrap items-baseline gap-x-2 gap-y-1.5 sm:gap-x-4 ${snapshot ? "max-sm:flex-col" : ""}`}>
         <span className="font-display text-[30px] leading-none font-black sm:text-[38px]">
           {summary.figure}
         </span>
         {/* `normal`, as in the design mockup: Tailwind's 1.5 would add 1.5px to the banner once it wraps. */}
         <span className="text-base leading-[normal] font-black sm:text-[19px]">
-          {summary.count.toLocaleString("en-US")} {snapshot ? "件特價商品" : "件商品降價中"}
+          {snapshot ? text.onSale(summary.count.toLocaleString("en-US")) : `${summary.count.toLocaleString("en-US")} 件商品降價中`}
         </span>
       </div>
       {/* The label names the next action, so there is no aria-pressed: a screen reader would read 「顯示全部商品，已按下」. */}
@@ -29,10 +33,12 @@ export default function SaleBanner({ summary, snapshot, active, onToggle }: Sale
       <button
         type="button"
         onClick={onToggle}
-        className="h-11 -skew-x-12 cursor-pointer bg-night px-5 text-[15px] font-black text-aether focus-visible:outline-night"
+        className={`h-11 -skew-x-12 cursor-pointer bg-night px-5 text-[15px] font-black text-aether focus-visible:outline-night ${
+          snapshot ? "max-sm:px-3 max-sm:text-sm" : ""
+        }`}
       >
         <span className="inline-block skew-x-12">
-          {active ? "顯示全部商品" : "只看降價商品"}
+          {active ? text.showAll : text.saleOnly}
         </span>
       </button>
     </section>

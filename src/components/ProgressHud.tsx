@@ -1,5 +1,6 @@
 "use client";
 
+import { useStoreLanguage } from "./StoreLanguage";
 import { HUD_SEGMENTS, getHudProgress } from "@/lib/headerDisplay";
 
 interface ProgressHudProps {
@@ -8,6 +9,7 @@ interface ProgressHudProps {
 }
 
 export default function ProgressHud({ purchased, total }: ProgressHudProps) {
+  const { text } = useStoreLanguage();
   const { percentText, filledSegments } = getHudProgress(purchased, total);
 
   return (
@@ -21,7 +23,7 @@ export default function ProgressHud({ purchased, total }: ProgressHudProps) {
           / {total.toLocaleString("en-US")}
         </span>
         <span className="ml-1 text-[13px] font-bold text-mist">
-          已購買 · {percentText}%
+          {text.purchased} · {percentText}%
         </span>
       </div>
       {/* Indented by 3px, so the skewed bottom-left corner doesn't poke out past the number. */}

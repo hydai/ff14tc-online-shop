@@ -57,6 +57,8 @@ async function loadSourceFont(): Promise<Buffer> {
 // The page's source files. Tests are skipped: they never render, and their fixtures may use characters the font lacks.
 function readSourceFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: "utf-8" })
+    // Japanese interface text uses the system Japanese font, like product names.
+    .filter((file) => file !== join("app", "global", "ja.ts"))
     .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
     .map((file) => readFileSync(join(dir, file), "utf-8"));
 }

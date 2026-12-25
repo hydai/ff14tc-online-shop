@@ -1,5 +1,6 @@
 "use client";
 
+import { useStoreLanguage } from "./StoreLanguage";
 import { useState, useRef, useEffect } from "react";
 import type { useProfiles } from "@/hooks/useProfiles";
 import { getAvatarLetter } from "@/lib/headerDisplay";
@@ -20,7 +21,8 @@ type Props = Pick<ReturnType<typeof useProfiles>, "controller" | "data" | "activ
 export default function ProfileManager({ controller, data, activeProfile, status }: Props) {
   const { profiles } = data;
   const { store } = controller;
-  const label = store === "tc" ? "繁中服" : "國際服";
+  const { text, language } = useStoreLanguage();
+  const separator = language === "en" ? " " : "：";
   const code = activeProfile && shareCode(store, activeProfile.id);
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -31,8 +33,8 @@ export default function ProfileManager({ controller, data, activeProfile, status
   const importId = parseCode(store, importCode);
   const [copied, setCopied] = useState(false);
   const [importLoading, setImportLoading] = useState(false);
-  const [importError, setImportError] = useState("");
-  const [jsonImportMsg, setJsonImportMsg] = useState("");
+  const [importError, setImportError] = useState<"" | "notFound" | "failed">("");
+  const [jsonImportMsg, setJsonImportMsg] = useState<"" | "imported" | "invalidFile" | "invalidJson">("");
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -100,13 +102,13 @@ export default function ProfileManager({ controller, data, activeProfile, status
     reader.onload = () => {
       try {
         if (controller.importProfile(JSON.parse(reader.result as string))) {
-          setJsonImportMsg("匯入成功");
+          setJsonImportMsg("imported");
           setTimeout(() => setJsonImportMsg(""), 2000);
         } else {
-          setJsonImportMsg(`請選擇格式正確的${label}角色檔案`);
+          setJsonImportMsg("invalidFile");
         }
       } catch {
-        setJsonImportMsg("無法解析 JSON 檔案");
+        setJsonImportMsg("invalidJson");
       }
     };
     reader.readAsText(file);
@@ -135,7 +137,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
         >
           {avatarLetter || <PersonIcon className="size-4" />}
         </span>
-        <span className="max-w-[120px] truncate">{activeProfile?.name ?? "未選擇角色"}</span>
+        <span className="max-w-[120px] truncate">{activeProfile?.name ?? text.noProfile}</span>
         <ChevronIcon className={`size-3 text-gold ${open ? "rotate-180" : ""}`} />
       </button>
 
@@ -145,16 +147,16 @@ export default function ProfileManager({ controller, data, activeProfile, status
           id="profile-panel"
           className="absolute top-full z-50 mt-2 inset-x-[clamp(16px,3vw,40px)] sm:inset-x-auto sm:right-0 sm:w-80 flex max-h-[80vh] flex-col gap-3.5 overflow-y-auto scroll-py-3.5 border-2 border-gold/22 bg-panel p-3.5 shadow-panel"
         >
-          <p className={SECTION_LABEL}>{label}角色管理</p>
+          <p className={SECTION_LABEL}>{store === "tc" ? "繁中服角色管理" : text.profiles}</p>
           {status === "temporary" ? (
-            <p className="text-sm text-danger">無法儲存變更，請在離開前匯出 JSON 備份。</p>
+            <p className="text-sm text-danger">{text.unsaved}</p>
           ) : store === "global" && (
-            <p className="text-sm text-mist">日區與美區共用角色清單。新角色會自動同步至雲端。</p>
+            <p className="text-sm text-mist">{text.shared}</p>
           )}
           {/* Profile list */}
           {profiles.length > 0 && (
             <div className="flex flex-col gap-2">
-              <p className={SECTION_LABEL}>角色列表</p>
+              <p className={SECTION_LABEL}>{text.characters}</p>
               <div className="flex flex-col gap-1">
                 {profiles.map((p) => {
                   const active = p.id === activeProfile?.id;
@@ -165,7 +167,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
                     >
                       {editingId === p.id ? (
                         <input
-                          aria-label="新的角色名稱"
+                          aria-label={text.newName}
                           maxLength={50}
                           className={INPUT}
                           value={editName}
@@ -197,8 +199,8 @@ export default function ProfileManager({ controller, data, activeProfile, status
                           setEditingId(p.id);
                           setEditName(p.name);
                         }}
-                        aria-label={`重新命名：${p.name}`}
-                        title="重新命名"
+                        aria-label={text.rename + separator + p.name}
+                        title={text.rename}
                         className="grid size-11 shrink-0 cursor-pointer place-items-center text-mist"
                       >
                         <PencilIcon className="size-4" />
@@ -207,12 +209,12 @@ export default function ProfileManager({ controller, data, activeProfile, status
                         <button
                           type="button"
                           onClick={() => {
-                            if (confirm(`確定要刪除「${p.name}」嗎？`)) {
+                            if (confirm(text.confirm(p.name))) {
                               controller.deleteProfile(p.id);
                             }
                           }}
-                          aria-label={`刪除：${p.name}`}
-                          title="刪除"
+                          aria-label={text.remove + separator + p.name}
+                          title={text.remove}
                           className="grid size-11 shrink-0 cursor-pointer place-items-center text-mist hover:text-danger"
                         >
                           <TrashIcon className="size-4" />
@@ -230,10 +232,10 @@ export default function ProfileManager({ controller, data, activeProfile, status
             <div className="flex gap-3">
               <input
                 ref={inputRef}
-                aria-label="角色名稱"
+                aria-label={text.name}
                 maxLength={50}
                 className={INPUT}
-                placeholder="角色名稱"
+                placeholder={text.name}
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => {
@@ -242,7 +244,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
                 }}
               />
               <button type="button" onClick={handleCreate} className={PRIMARY_BUTTON}>
-                <span className="inline-block skew-x-12">新增</span>
+                <span className="inline-block skew-x-12">{text.add}</span>
               </button>
             </div>
           ) : (
@@ -251,29 +253,29 @@ export default function ProfileManager({ controller, data, activeProfile, status
               onClick={() => setCreating(true)}
               className={`${SECONDARY_BUTTON} w-full border-dashed`}
             >
-              + 新增角色
+              + {text.addCharacter}
             </button>
           )}
 
           {/* Share code */}
           {status === "local" && (
             <div className="flex flex-col gap-2">
-              <p className="text-sm text-mist">原有清單只存在本機。啟用同步後，會上傳這個角色並提供分享碼。</p>
+              <p className="text-sm text-mist">{text.privateList}</p>
               <button type="button" className={SECONDARY_BUTTON} onClick={() => controller.enableSync()}>
-                啟用雲端同步
+                {text.enable}
               </button>
             </div>
           )}
           {code && status !== "local" && status !== "temporary" && (
             <div className="flex flex-col gap-2">
-              <p className={SECTION_LABEL}>分享碼</p>
+              <p className={SECTION_LABEL}>{text.code}</p>
               <div className="flex items-center gap-2">
                 {/* 24px lines plus the 10px padding make it 44px, as tall as the copy button. */}
                 <code className="min-w-0 flex-1 bg-night p-2.5 font-mono text-[15px] leading-6 tracking-[0.12em] text-gold-light">
                   {code}
                 </code>
                 <button type="button" onClick={handleCopyCode} className={SECONDARY_BUTTON}>
-                  {copied ? "已複製" : "複製"}
+                  {copied ? text.copied : text.copy}
                 </button>
               </div>
             </div>
@@ -281,13 +283,13 @@ export default function ProfileManager({ controller, data, activeProfile, status
 
           {/* Import share code */}
           <div className="flex flex-col gap-2">
-            <p className={SECTION_LABEL}>匯入碼</p>
+            <p className={SECTION_LABEL}>{text.importCode}</p>
             <div className="flex gap-3">
               {/* Geist Mono has no Chinese glyphs, so the placeholder stays in the sans face. */}
               <input
-                aria-label="分享碼"
+                aria-label={text.code}
                 className={`${INPUT} font-mono placeholder:font-sans`}
-                placeholder={store === "tc" ? "八碼分享碼" : "G- 開頭的分享碼"}
+                placeholder={store === "tc" ? "八碼分享碼" : text.codeHint}
                 value={importCode}
                 onChange={(e) => {
                   setImportCode(e.target.value);
@@ -306,10 +308,10 @@ export default function ProfileManager({ controller, data, activeProfile, status
                       controller.importProfile(remote, true);
                       setImportCode("");
                     } else {
-                      setImportError("找不到此分享碼");
+                      setImportError("notFound");
                     }
                   } catch {
-                    setImportError("匯入失敗，請稍後再試");
+                    setImportError("failed");
                   } finally {
                     setImportLoading(false);
                   }
@@ -317,14 +319,14 @@ export default function ProfileManager({ controller, data, activeProfile, status
                 disabled={!importId || importLoading}
                 className={PRIMARY_BUTTON}
               >
-                <span className="inline-block skew-x-12">{importLoading ? "匯入中…" : "匯入"}</span>
+                <span className="inline-block skew-x-12">{importLoading ? text.importing : text.import}</span>
               </button>
             </div>
             {importCode.trim() && !importId && (
-              <p className="text-xs text-danger">請使用{label}分享碼</p>
+              <p className="text-xs text-danger">{store === "tc" ? "請使用繁中服分享碼" : text.invalidCode}</p>
             )}
             {importError && (
-              <p className="text-xs text-danger">{importError}</p>
+              <p className="text-xs text-danger">{text[importError]}</p>
             )}
           </div>
 
@@ -333,7 +335,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
             <div className="flex gap-2">
               {activeProfile && (
                 <button type="button" onClick={handleExportJson} className={`${SECONDARY_BUTTON} flex-1`}>
-                  匯出 JSON
+                  {text.exportJson}
                 </button>
               )}
               <button
@@ -341,13 +343,13 @@ export default function ProfileManager({ controller, data, activeProfile, status
                 onClick={() => fileInputRef.current?.click()}
                 className={`${SECONDARY_BUTTON} flex-1`}
               >
-                匯入 JSON
+                {text.importJson}
               </button>
               <input ref={fileInputRef} type="file" accept=".json" onChange={handleImportJson} className="hidden" />
             </div>
             {jsonImportMsg && (
-              <p className={`text-xs ${jsonImportMsg === "匯入成功" ? "text-aether-text" : "text-danger"}`}>
-                {jsonImportMsg}
+              <p className={`text-xs ${jsonImportMsg === "imported" ? "text-aether-text" : "text-danger"}`}>
+                {jsonImportMsg === "invalidFile" && store === "tc" ? "請選擇格式正確的繁中服角色檔案" : text[jsonImportMsg]}
               </p>
             )}
           </div>
