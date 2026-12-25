@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 import data from "../data/global.json";
 import tc from "../data/items.json";
 import mapping from "../data/product-mapping.json";
+import { accountGroupsKey } from "../src/lib/accountGroups";
 import type { Profile } from "../src/types";
 
 const base = "https://shop.test";
@@ -16,7 +17,8 @@ const traditionalNames = new Map(Object.entries(mapping).map(([id, globalId]) =>
 async function openStore(t: TestContext, width = 390) {
   const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width, height: 844 }, serviceWorkers: "block" });
+  const context = await browser.newContext({ viewport: { width, height: 844 }, serviceWorkers: "block" });
+  const page = await context.newPage();
   page.setDefaultTimeout(8000);
   const remote = new Map<string, Profile>();
   const errors: string[] = [];
@@ -64,17 +66,19 @@ test("TC opens an existing multi-character save without fetching Global assets o
   const saved = JSON.stringify({ version: 1, activeProfileId: current.id, profiles: [legacy, current] });
   const cloud = "/profiles/" + current.id;
   remote.set(cloud, current);
-  await page.addInitScript((raw) => {
+  await page.addInitScript(({ raw, key }) => {
     localStorage.setItem("ffxiv-tc-profiles", raw);
+    localStorage.setItem(key, "bad groups");
     localStorage.setItem("ffxiv-global-language", "ja");
     localStorage.setItem("ffxiv-global-profiles", "unreadable");
     localStorage.setItem("ffxiv-tc-purchased", '["old"]');
-  }, saved);
+  }, { raw: saved, key: accountGroupsKey });
   await page.goto(base);
   await page.getByText("已同步", { exact: true }).waitFor();
   assert.equal(await page.title(), "FFXIV 水晶商城清單");
   assert.equal(await page.locator("main > :first-child input").getAttribute("placeholder"), "搜尋商品名稱…");
   assert.equal(await page.locator("main [role=switch]").count(), 2);
+  assert.equal(await page.getByRole("group", { name: "適用範圍" }).count(), 0);
   assert.equal(await page.locator('a[href*="/global/"], select').count(), 0);
   const cards = page.locator("article");
   assert.deepEqual(await cards.locator("h3").allTextContents(), tc.items.map((item) => item.name));
@@ -98,6 +102,7 @@ test("TC opens an existing multi-character save without fetching Global assets o
   assert.equal(await selector.getAttribute("aria-expanded"), "false");
   const panel = page.locator("#profile-panel");
   await page.locator('[aria-controls="profile-panel"]').click();
+  assert.equal(await panel.locator("details").count(), 0);
   assert.equal(await panel.locator("code").innerText(), current.id);
   await panel.getByLabel("分享碼").fill("G-" + current.id);
   assert.ok(await panel.getByRole("button", { name: "匯入", exact: true }).isDisabled());
@@ -113,6 +118,7 @@ test("TC opens an existing multi-character save without fetching Global assets o
   assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-tc-profiles")), saved);
   assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-tc-purchased")), '["old"]');
   assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles")), "unreadable");
+  assert.equal(await page.evaluate((key) => localStorage.getItem(key), accountGroupsKey), "bad groups");
   assert.deepEqual(reads, [cloud, cloud]);
   assert.deepEqual(writes, []);
   for (const url of requests) {
@@ -120,7 +126,7 @@ test("TC opens an existing multi-character save without fetching Global assets o
     const { pathname } = new URL(url);
     if (pathname.endsWith(".js")) {
       const script = readFileSync(join("out", pathname));
-      for (const marker of ["onlinestore-img.finalfantasyxiv.com", "ffxiv-global-language", "invalid-rate"]) {
+      for (const marker of ["onlinestore-img.finalfantasyxiv.com", "ffxiv-global-language", accountGroupsKey, "invalid-rate"]) {
         assert.equal(script.includes(marker), false, `Unexpected Global content in TC script: ${marker}`);
       }
     }
@@ -254,6 +260,173 @@ test("a migrated Global list stays local until enabled, then works through a Glo
   await panel.getByText("請選擇格式正確的國際服角色檔案").waitFor();
   assert.equal(await panel.locator("code").innerText(), code);
   assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-tc-profiles")), null);
+  assert.deepEqual(errors, []);
+});
+
+test("the delivery filter follows the Global market, language and reset controls", async (t) => {
+  const { page, errors, writes } = await openStore(t, 320);
+  await page.goto(base + "/global/#jp");
+  await page.waitForFunction(() => localStorage.getItem("ffxiv-global-profiles") !== null);
+  const scope = page.getByRole("group", { name: "適用範圍" });
+  const cards = page.locator("article");
+  const count = (region: "jp" | "us", delivery: string) =>
+    data[region].items.filter((p) => p.delivery === delivery).length;
+  await scope.getByRole("button", { name: "服務帳號共用" }).click();
+  assert.equal(await cards.count(), count("jp", "account"));
+  await page.locator('a[href="#us"]').click();
+  await page.locator('a[href="#us"][aria-current="page"]').waitFor();
+  assert.equal(await cards.count(), count("us", "account"));
+  await page.getByRole("combobox").selectOption("ja");
+  const japanese = page.getByRole("group", { name: "配布対象" });
+  assert.equal(await japanese.getByRole("button", { name: "アカウント共通" }).getAttribute("aria-pressed"), "true");
+  assert.ok(await japanese.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await japanese.getByRole("button", { name: "キャラクター別" }).click();
+  assert.equal(await cards.count(), count("us", "character"));
+  await page.getByRole("combobox").selectOption("en");
+  const english = page.getByRole("group", { name: "Delivery scope" });
+  assert.equal(await english.getByRole("button", { name: "Per character" }).getAttribute("aria-pressed"), "true");
+  await page.getByRole("textbox").fill("no-such-item-00000");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  assert.equal(await english.getByRole("button", { name: "All" }).getAttribute("aria-pressed"), "true");
+  assert.equal(await cards.count(), data.us.items.length);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(errors, []);
+});
+
+test("Global groups share ownership locally, preserve backups and keep purchase edits with the buyer", async (t) => {
+  const { page, remote, writes, errors } = await openStore(t);
+  const ride = data.jp.items.find((p) => p.delivery === "account" &&
+    data.us.items.some((other) => other.id === p.id && other.delivery === "account"))!;
+  const single = data.jp.items.find((p) => p.delivery === "character")!;
+  const buyer: Profile = { id: "Owner001", name: "小光", store: "global",
+    purchased: [ride.id, single.id], wishlist: [single.id], updatedAt: 10 };
+  const alt: Profile = { ...buyer, id: "Other002", name: "小月", purchased: [], wishlist: [ride.id] };
+  for (const p of [buyer, alt]) remote.set("/global/profiles/" + p.id, p);
+  const saved = JSON.stringify({ version: 1, activeProfileId: alt.id, profiles: [buyer, alt] });
+  await page.addInitScript((raw) => {
+    if (!localStorage.getItem("ffxiv-global-profiles")) localStorage.setItem("ffxiv-global-profiles", raw);
+  }, saved);
+  await page.goto(base + "/global/#jp");
+  const synced = page.getByText("已同步", { exact: true });
+  await synced.waitFor();
+  const menu = page.locator('[aria-controls="profile-panel"]');
+  const panel = page.locator("#profile-panel");
+  const rideCard = page.locator("article").filter({ has: page.locator(`a[href="${ride.detailUrl}"]`) });
+  const singleCard = page.locator("article").filter({ has: page.locator(`a[href="${single.detailUrl}"]`) });
+  const inherited = rideCard.getByText("由「小光」共用");
+  const groups = () => page.evaluate((key) => localStorage.getItem(key), accountGroupsKey);
+  const profiles = () => page.evaluate(() => localStorage.getItem("ffxiv-global-profiles"));
+  await rideCard.getByLabel(/^標記已購買/).waitFor();
+  assert.equal(await groups(), null);
+  await menu.click();
+  await panel.locator("summary").click();
+  await panel.getByRole("checkbox", { name: buyer.name }).check();
+  await inherited.waitFor();
+  assert.ok((await page.locator("header").textContent())?.includes("1/ " + data.jp.items.length + "已購買"));
+  assert.ok(await panel.getByText("+ 新增角色").evaluate((el) => el.getBoundingClientRect().height >= 44));
+  assert.ok(await rideCard.getByRole("button", { name: /由「小光」共用/ }).isDisabled());
+  await singleCard.getByLabel(/^標記已購買/).waitFor();
+  await singleCard.getByLabel(/^加入願望清單/).waitFor();
+  await rideCard.getByLabel(/^移出願望清單/).waitFor();
+  assert.deepEqual(JSON.parse((await groups())!).groups, [[alt.id, buyer.id]]);
+  assert.equal(await profiles(), saved);
+  const downloading = page.waitForEvent("download");
+  await panel.getByText("匯出 JSON").click();
+  const download = await downloading;
+  assert.deepEqual(JSON.parse(readFileSync(await download.path(), "utf8")), alt);
+  await menu.click();
+  await page.getByRole("switch", { name: "只看願望清單" }).click();
+  assert.equal(await page.locator("article").count(), 1);
+  await page.locator('a[href="#us"]').click();
+  await page.locator('a[href="#us"][aria-current="page"]').waitFor();
+  await page.locator("article").getByText("由「小光」共用").waitFor();
+  await page.getByRole("switch", { name: "跨區比價" }).click();
+  assert.equal(await page.locator("article a").count(), 2);
+  await page.getByRole("switch", { name: "隱藏已購買" }).click();
+  assert.equal(await page.locator("article").count(), 0);
+  await page.locator('a[href="#jp"]').click();
+  await page.locator('a[href="#jp"][aria-current="page"]').waitFor();
+  await page.reload();
+  await synced.waitFor();
+  await inherited.waitFor();
+  await menu.click();
+  await panel.locator("summary").click();
+  await panel.getByRole("button", { name: "解除群組" }).click();
+  await rideCard.getByLabel(/^標記已購買/).waitFor();
+  assert.equal(await groups(), null);
+  assert.ok((await page.locator("header").textContent())?.includes("0/ " + data.jp.items.length + "已購買"));
+  assert.equal(await profiles(), saved);
+  await panel.getByRole("checkbox", { name: buyer.name }).check();
+  assert.equal(writes.length, 0);
+  await panel.getByRole("button", { name: buyer.name, exact: true }).click();
+  await synced.waitFor();
+  await menu.click();
+  await rideCard.getByLabel(/^取消已購買/).click();
+  await synced.waitFor();
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0], { ...buyer, purchased: [single.id], updatedAt: writes[0].updatedAt });
+  await menu.click();
+  await panel.getByRole("button", { name: alt.name, exact: true }).click();
+  await synced.waitFor();
+  await rideCard.getByLabel(/^標記已購買/).waitFor();
+  assert.deepEqual(JSON.parse((await profiles())!).profiles[1], alt);
+  page.once("dialog", (dialog) => dialog.accept());
+  await panel.getByLabel("刪除：" + buyer.name).click();
+  assert.equal(await groups(), null);
+  assert.equal(writes.length, 1);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-tc-profiles")), null);
+  assert.deepEqual(errors, []);
+});
+
+test("group settings react to other tabs and protect unavailable or malformed local data", async (t) => {
+  const { page, remote, writes, errors } = await openStore(t, 1264);
+  const item = data.jp.items.find((p) => p.delivery === "account")!;
+  const profiles: Profile[] = ["Alice", "Bob", "Carol"].map((name, i) => ({
+    id: "Player0" + i, name, store: "global", updatedAt: 10,
+    purchased: i === 1 ? [item.id] : [], wishlist: [],
+  }));
+  for (const p of profiles) remote.set("/global/profiles/" + p.id, p);
+  const saved = JSON.stringify({ version: 1, activeProfileId: profiles[0].id, profiles });
+  await page.addInitScript(({ saved, key }) => {
+    localStorage.setItem("ffxiv-global-profiles", saved);
+    localStorage.setItem("ffxiv-global-language", "en");
+    localStorage.setItem(key, "broken");
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key) throw new DOMException("Failed to save groups", "QuotaExceededError");
+      set.call(this, name, value);
+    };
+  }, { saved, key: accountGroupsKey });
+  await page.goto(base + "/global/#jp");
+  await page.getByText("Synced", { exact: true }).waitFor();
+  await page.locator('[aria-controls="profile-panel"]').click();
+  const panel = page.locator("#profile-panel");
+  await panel.getByText(/Could not read groups/).waitFor();
+  assert.equal(await page.evaluate((key) => localStorage.getItem(key), accountGroupsKey), "broken");
+
+  const other = await page.context().newPage();
+  await other.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: "<title>Storage</title>" }));
+  await other.goto(base);
+  const setGroups = (groups: string[][]) => other.evaluate(({ key, groups }) => {
+    localStorage.setItem(key, JSON.stringify({ version: 1, groups }));
+  }, { key: accountGroupsKey, groups });
+  await setGroups([[profiles[1].id, profiles[2].id]]);
+  await panel.locator("summary").click();
+  const bob = panel.getByRole("checkbox", { name: /Bob/ });
+  await bob.waitFor();
+  assert.ok(await bob.isDisabled());
+  await setGroups([[profiles[0].id, profiles[1].id]]);
+  const shared = page.getByText("Shared by Bob", { exact: true });
+  await shared.waitFor();
+  assert.ok(await bob.isChecked());
+
+  await panel.getByRole("checkbox", { name: /Carol/ }).click();
+  await panel.getByText(/Group changes were not saved/).waitFor();
+  assert.equal(await panel.getByRole("checkbox", { name: /Carol/ }).isChecked(), false);
+  assert.equal(await page.evaluate(() => localStorage.getItem("ffxiv-global-profiles")), saved);
+  await setGroups([]);
+  await shared.waitFor({ state: "detached" });
+  assert.deepEqual(writes, []);
   assert.deepEqual(errors, []);
 });
 

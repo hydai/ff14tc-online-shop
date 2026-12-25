@@ -12,6 +12,7 @@ Online Store catalogs. Track purchases and plan a wishlist.
 - View purchase progress with a visual progress bar
 - Switch between JPY and USD while retaining Global purchases, wishlist and filters
 - Manage separate characters, share codes and JSON backups for Taiwan and Global
+- Group Global characters on the same service account and filter by delivery scope
 - See the delivery scope, regular price and any quoted sale price on Global products
 - Compare JP and US prices and wishlist totals with an optional USD to JPY estimate
 
@@ -168,6 +169,27 @@ original IDs and accepts untagged JSON backups. Global profiles include
 file from the matching store's character panel. Anyone with a share code
 can read and edit that character. Removing it from the panel removes the
 local copy only.
+
+### Global service account groups
+
+Open the character panel and expand **服務帳號群組** (Service account group).
+Check the other characters on the same service account as the active one.
+Changes take effect immediately. Each character can belong to one group.
+Uncheck a member or choose **解除群組** to separate the entire group.
+Removing a character also removes its membership.
+
+Account-wide items purchased by a group member count toward progress and
+**Hide purchased** for the other members. The card names the character
+that recorded the purchase. Switch to that character to change it. If more
+than one character recorded the same purchase, the item remains owned until
+the last mark is cleared. Single-character purchases and wishlists stay
+independent. The delivery filter works with or without a group.
+
+Groups use the locally saved characters in this browser. Select a character
+to refresh its synced purchases after changes on another device. The
+`ffxiv-global-account-groups` key stores only groups of character IDs.
+Share codes, cloud profiles and JSON backups contain only the individual
+character's data. Regroup characters separately on each device.
 
 ### Taiwan compatibility
 

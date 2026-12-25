@@ -1,7 +1,7 @@
 "use client";
 
 import { useStoreLanguage } from "./StoreLanguage";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, type ReactNode } from "react";
 import type { useProfiles } from "@/hooks/useProfiles";
 import { getAvatarLetter } from "@/lib/headerDisplay";
 import { parseCode, shareCode } from "@/lib/profileSchema";
@@ -16,9 +16,12 @@ const PRIMARY_BUTTON =
 const SECONDARY_BUTTON =
   "h-11 cursor-pointer border-2 border-gold/22 bg-panel px-4 text-sm font-bold text-parchment hover:border-gold";
 
-type Props = Pick<ReturnType<typeof useProfiles>, "controller" | "data" | "activeProfile" | "status">;
+type Props = Pick<ReturnType<typeof useProfiles>, "controller" | "data" | "activeProfile" | "status"> & {
+  children?: ReactNode;
+  onRemove?: (id: string) => void;
+};
 
-export default function ProfileManager({ controller, data, activeProfile, status }: Props) {
+export default function ProfileManager({ controller, data, activeProfile, status, children, onRemove }: Props) {
   const { profiles } = data;
   const { store } = controller;
   const { text, language } = useStoreLanguage();
@@ -147,7 +150,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
         // scroll-py-3.5: when Tab scrolls the panel, the focused control stops 14px from the edge, so its focus ring isn't cut off.
         <div
           id="profile-panel"
-          className="absolute top-full z-50 mt-2 inset-x-[clamp(16px,3vw,40px)] sm:inset-x-auto sm:right-0 sm:w-80 flex max-h-[80vh] flex-col gap-3.5 overflow-y-auto scroll-py-3.5 border-2 border-gold/22 bg-panel p-3.5 shadow-panel"
+          className={`absolute top-full z-50 mt-2 inset-x-[clamp(16px,3vw,40px)] sm:inset-x-auto sm:right-0 sm:w-80 flex max-h-[80vh] flex-col gap-3.5 overflow-y-auto scroll-py-3.5 border-2 border-gold/22 bg-panel p-3.5 shadow-panel${store === "global" ? " *:shrink-0" : ""}`}
         >
           {store === "global" && <p className={SECTION_LABEL}>{text.profiles}</p>}
           {status === "temporary" ? (
@@ -213,6 +216,7 @@ export default function ProfileManager({ controller, data, activeProfile, status
                           onClick={() => {
                             if (confirm(text.confirm(displayName(p.name)))) {
                               controller.deleteProfile(p.id);
+                              onRemove?.(p.id);
                             }
                           }}
                           aria-label={text.remove + separator + displayName(p.name)}
@@ -258,6 +262,8 @@ export default function ProfileManager({ controller, data, activeProfile, status
               + {text.addCharacter}
             </button>
           )}
+
+          {children}
 
           {/* Share code */}
           {status === "local" && store === "tc" && activeProfile && (

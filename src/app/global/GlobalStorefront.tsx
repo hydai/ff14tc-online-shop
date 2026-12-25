@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import ProfileStorefront from "@/components/ProfileStorefront";
+import GlobalProfiles from "./GlobalProfiles";
 import { createComparison } from "@/components/PriceComparison";
 import { StoreLanguageContext } from "@/components/StoreLanguage";
 import { indexQuotes, localizeCatalog, type GlobalCatalogs } from "@/lib/regionalPrices";
@@ -68,7 +68,7 @@ export default function GlobalStorefront({ traditionalNames }: { traditionalName
   return (
     <StoreLanguageContext value={{ text, language, changeLanguage, comparison }}>
       <div lang={language}>
-        <ProfileStorefront catalog={catalog} />
+        <GlobalProfiles catalog={catalog} />
       </div>
     </StoreLanguageContext>
   );

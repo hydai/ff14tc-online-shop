@@ -3,6 +3,7 @@
 import { useStoreLanguage } from "./StoreLanguage";
 import { memo, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SyncStatus } from "@/lib/profileStore";
+import type { GlobalItem } from "@/types";
 import StoreSwitcher from "@/components/StoreSwitcher";
 import { countTracked, wishlistTotal, type Catalog } from "@/lib/items";
 import { getCategoryCounts, getSaleSummary } from "@/lib/catalogStats";
@@ -17,6 +18,7 @@ import ItemGrid from "@/components/ItemGrid";
 interface BrowserProps {
   catalog: Catalog;
   purchased: ReadonlySet<string>;
+  sharedBy?: ReadonlyMap<string, string>;
   wishlist: ReadonlySet<string>;
   onTogglePurchased: (id: string) => void;
   onToggleWishlist: (id: string) => void;
@@ -50,7 +52,7 @@ export default function Storefront({ syncStatus, headerControls, ...browser }: S
 }
 
 // A sync indicator update should not render every product card again.
-const CatalogBrowser = memo(function CatalogBrowser({ catalog, purchased, wishlist, onTogglePurchased, onToggleWishlist }: BrowserProps) {
+const CatalogBrowser = memo(function CatalogBrowser({ catalog, purchased, sharedBy, wishlist, onTogglePurchased, onToggleWishlist }: BrowserProps) {
   const { items, categories, market } = catalog;
   const { text, comparison } = useStoreLanguage();
   const saleSummary = useMemo(() => getSaleSummary(items, text.upTo), [items, text]);
@@ -58,6 +60,7 @@ const CatalogBrowser = memo(function CatalogBrowser({ catalog, purchased, wishli
   const [search, setSearch] = useState("");
   const [mainId, setMainId] = useState("");
   const [subId, setSubId] = useState("");
+  const [scope, setScope] = useState<"all" | GlobalItem["delivery"]>("all");
   const [hidePurchased, setHidePurchased] = useState(false);
   const [showWishlistOnly, setShowWishlistOnly] = useState(false);
   const [saleFilter, setSaleFilter] = useState(false);
@@ -81,6 +84,7 @@ const CatalogBrowser = memo(function CatalogBrowser({ catalog, purchased, wishli
   const resetFilters = () => {
     setSearch("");
     handleMainChange("");
+    setScope("all");
     setHidePurchased(false);
     setShowWishlistOnly(false);
     setSaleFilter(false);
@@ -99,6 +103,7 @@ const CatalogBrowser = memo(function CatalogBrowser({ catalog, purchased, wishli
       if (selectedSub && item.subCategoryId !== selectedSub) {
         return false;
       }
+      if (scope !== "all" && "delivery" in item && item.delivery !== scope) return false;
       if (hidePurchased && purchased.has(item.id)) {
         return false;
       }
@@ -110,7 +115,17 @@ const CatalogBrowser = memo(function CatalogBrowser({ catalog, purchased, wishli
       }
       return true;
     });
-  }, [items, comparison, search, selectedMain, selectedSub, hidePurchased, showWishlistOnly, showSaleOnly, purchased, wishlist]);
+  }, [items, comparison, search, selectedMain, selectedSub, scope, hidePurchased, showWishlistOnly, showSaleOnly, purchased, wishlist]);
+
+  const countLine = (
+    <p ref={countLineRef} tabIndex={-1} className="flex items-baseline gap-2 text-[13px] leading-[normal] font-bold text-mist">
+      <span>{text.showing}</span>
+      <span className="font-display text-[26px] leading-none font-black text-parchment">
+        {filtered.length.toLocaleString("en-US")}
+      </span>
+      <span>/ {items.length.toLocaleString("en-US")} {text.items}</span>
+    </p>
+  );
 
   return (
     <main className="shell flex flex-col gap-[18px] pt-6">
@@ -158,14 +173,21 @@ const CatalogBrowser = memo(function CatalogBrowser({ catalog, purchased, wishli
         onSubChange={setSubId}
       />
 
-      {/* `normal`, as in the design mockup: Tailwind's 1.5 makes the line 27.5px tall, which puts the grid on a half pixel. */}
-      <p ref={countLineRef} tabIndex={-1} className="flex items-baseline gap-2 text-[13px] leading-[normal] font-bold text-mist">
-        <span>{text.showing}</span>
-        <span className="font-display text-[26px] leading-none font-black text-parchment">
-          {filtered.length.toLocaleString("en-US")}
-        </span>
-        <span>/ {items.length.toLocaleString("en-US")} {text.items}</span>
-      </p>
+      {market.store === "global" ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {countLine}
+          <div role="group" aria-label={text.scope.label} className="flex w-full border border-gold/30 bg-panel sm:w-auto">
+            {(["all", "account", "character"] as const).map((value) => (
+              <button key={value} type="button" aria-pressed={scope === value} onClick={() => setScope(value)}
+                className={`min-h-11 flex-auto cursor-pointer px-1.5 text-xs font-bold sm:px-4 sm:text-sm ${
+                  scope === value ? "bg-gold text-gold-ink" : "text-mist hover:bg-panel-hover hover:text-gold"
+                }`}>
+                {value === "all" ? text.all : text.scope[value]}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : countLine}
 
       <ItemGrid
         items={filtered}
@@ -173,6 +195,7 @@ const CatalogBrowser = memo(function CatalogBrowser({ catalog, purchased, wishli
         rate={comparison?.parseRate(rateText) ?? null}
         market={market}
         purchased={purchased}
+        sharedBy={sharedBy}
         wishlist={wishlist}
         onToggle={onTogglePurchased}
         onToggleWishlist={onToggleWishlist}

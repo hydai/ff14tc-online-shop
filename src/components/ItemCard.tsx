@@ -11,6 +11,7 @@ interface ItemCardProps {
   rate: number | null;
   market: Market;
   purchased: boolean;
+  sharedBy?: string;
   isWishlisted: boolean;
   onToggle: () => void;
   onToggleWishlist: () => void;
@@ -19,8 +20,9 @@ interface ItemCardProps {
 // The square inside a card button while the button is off.
 const SQUARE_OFF = "border-parchment/30 bg-night/72 text-parchment";
 
-export default function ItemCard({ item, market, compare, rate, purchased, isWishlisted, onToggle, onToggleWishlist }: ItemCardProps) {
+export default function ItemCard({ item, market, compare, rate, purchased, sharedBy, isWishlisted, onToggle, onToggleWishlist }: ItemCardProps) {
   const { text, comparison } = useStoreLanguage();
+  const source = sharedBy && text.sharedFrom(sharedBy);
   const pair = compare ? comparison?.quotes.get(item.id) : undefined;
   const dropped = isOnSale(item);
   const badgeLabel = getPriceBadgeLabel(item);
@@ -91,9 +93,10 @@ export default function ItemCard({ item, market, compare, rate, purchased, isWis
           </button>
           <button
             type="button"
-            onClick={onToggle}
-            aria-label={purchased ? text.unmark(item.name) : text.mark(item.name)}
-            className="group/btn grid size-11 cursor-pointer place-items-center"
+            disabled={!!source}
+            onClick={source ? undefined : onToggle}
+            aria-label={source ? `${item.name} · ${source}` : purchased ? text.unmark(item.name) : text.mark(item.name)}
+            className={`group/btn grid size-11 ${source ? "cursor-default" : "cursor-pointer"} place-items-center`}
           >
             <span
               className={`grid size-[34px] place-items-center rounded-md border-2 group-hover/btn:border-gold ${
@@ -113,6 +116,7 @@ export default function ItemCard({ item, market, compare, rate, purchased, isWis
         {"delivery" in item && (
           <span className="text-xs font-bold text-mist">
             {item.delivery === "account" ? text.account : text.character}
+            {source && <span className="mt-1 block wrap-anywhere text-aether-text">{source}</span>}
           </span>
         )}
         {pair && comparison ? (

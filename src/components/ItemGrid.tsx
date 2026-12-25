@@ -10,13 +10,14 @@ interface ItemGridProps {
   compare: boolean;
   rate: number | null;
   purchased: ReadonlySet<string>;
+  sharedBy?: ReadonlyMap<string, string>;
   wishlist: ReadonlySet<string>;
   onToggle: (id: string) => void;
   onToggleWishlist: (id: string) => void;
   onReset: () => void;
 }
 
-export default function ItemGrid({ market, items, compare, rate, purchased, wishlist, onToggle, onToggleWishlist, onReset }: ItemGridProps) {
+export default function ItemGrid({ market, items, compare, rate, purchased, sharedBy, wishlist, onToggle, onToggleWishlist, onReset }: ItemGridProps) {
   const { text } = useStoreLanguage();
   if (items.length === 0) {
     return (
@@ -46,6 +47,7 @@ export default function ItemGrid({ market, items, compare, rate, purchased, wish
           compare={compare}
           rate={rate}
           purchased={purchased.has(item.id)}
+          sharedBy={sharedBy?.get(item.id)}
           isWishlisted={wishlist.has(item.id)}
           onToggle={() => onToggle(item.id)}
           onToggleWishlist={() => onToggleWishlist(item.id)}
